@@ -167,8 +167,7 @@ for (const button of document.querySelectorAll('[data-article]')) {
         $('#article-telemetry').innerHTML = '<div><strong>Status</strong> <span>Active on Mars</span></div>';
       }
     } else if (key === 'voyager') {
-      const img = await getNASAImage('voyager 1 space');
-      $('#article-media').innerHTML = `<img src="${img || 'https://science.nasa.gov/wp-content/uploads/2023/11/voyager-1-1-jpg.webp'}" alt="Voyager 1" />`;
+      $('#article-media').innerHTML = `<iframe src="https://eyes.nasa.gov/apps/solar-system/#/sc_voyager_1?embed=true" style="width:100%; min-height:350px; border:none; border-radius:4px;"></iframe>`;
       $('#article-telemetry').innerHTML = `
         <div><strong>Current Distance</strong> <span id="voyager-dist-km">...</span> km</div>
         <div><strong>Distance (AU)</strong> <span id="voyager-dist-au">...</span> AU</div>
@@ -186,8 +185,7 @@ for (const button of document.querySelectorAll('[data-article]')) {
       };
       updateVoyager();
     } else if (key === 'webb') {
-      const img = await getNASAImage('james webb space telescope deep field');
-      $('#article-media').innerHTML = `<img src="${img || 'https://stsci-opo.org/STScI-01G7ETPF7DVBJMC4NDNXEPM6F7.png'}" alt="James Webb Space Telescope" />`;
+      $('#article-media').innerHTML = `<iframe src="https://eyes.nasa.gov/apps/solar-system/#/sc_webb?embed=true" style="width:100%; min-height:350px; border:none; border-radius:4px;"></iframe>`;
       $('#article-telemetry').innerHTML = `
         <div><strong>Orbit</strong> <span>L2 Lagrange Point</span></div>
         <div><strong>Distance</strong> <span>~1.5 million km</span></div>
