@@ -237,14 +237,14 @@ export async function createUniverse(canvas, onFailure) {
     stars.rotation.y=time*.003+scroll*.05;
     
     const astOpacity = current.debris;
-    debris.material.opacity = astOpacity;
-    debris.visible = astOpacity > 0.01;
+    debris.visible = astOpacity > 0.005;
+    const scaleMult = Math.min(1, astOpacity * 4);
     if (debris.visible) {
       for (let i = 0; i < asteroidCount; i++) {
         const ad = asteroidData[i];
         dummy.position.set(Math.cos(ad.t + time * 0.05) * ad.r, ad.y, Math.sin(ad.t + time * 0.05) * ad.r);
         dummy.rotation.set(ad.basex + time * ad.rx, ad.basey + time * ad.ry, ad.basez);
-        dummy.scale.set(ad.s * ad.sx, ad.s * ad.sy, ad.s * ad.sz);
+        dummy.scale.set(ad.s * ad.sx * scaleMult, ad.s * ad.sy * scaleMult, ad.s * ad.sz * scaleMult);
         dummy.updateMatrix();
         debris.setMatrixAt(i, dummy.matrix);
       }
