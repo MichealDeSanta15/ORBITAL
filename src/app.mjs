@@ -1,4 +1,5 @@
 import { planets, chapters, articles, scrollProgress } from './data.mjs';
+import { getPerseveranceLatest, getNEOToday, getVoyagerTelemetry, getAPOD } from './api.mjs';
 
 const $ = (selector) => document.querySelector(selector);
 const sections = [...document.querySelectorAll('.chapter')];
@@ -59,6 +60,23 @@ if ('IntersectionObserver' in window) {
   document.querySelectorAll('.reveal').forEach((element) => reveals.observe(element));
   document.documentElement.classList.add('js');
 }
+
+// Fetch and display NEO data
+async function loadNEO() {
+  try {
+    const neo = await getNEOToday();
+    if (neo && neo.length > 0) {
+      const el = document.createElement('div');
+      el.className = 'neo-counter eyebrow reveal visible';
+      const closest = neo.reduce((prev, curr) => 
+        Number(prev.close_approach_data[0].miss_distance.lunar) < Number(curr.close_approach_data[0].miss_distance.lunar) ? prev : curr
+      );
+      el.innerHTML = `<span class="live-dot"></span> LIVE NASA DATA: <strong>${neo.length}</strong> NEAR-EARTH ASTEROIDS TODAY. CLOSEST: <strong>${Number(closest.close_approach_data[0].miss_distance.lunar).toFixed(1)} LD</strong>`;
+      $('#worlds .copy').appendChild(el);
+    }
+  } catch (e) { console.warn('NEO API fail', e) }
+}
+loadNEO();
 function refreshJourney() {
   framePending = false;
   let index = 0;
@@ -114,13 +132,70 @@ plan.querySelectorAll('a').forEach((link) => link.addEventListener('click', () =
   destination.focus({ preventScroll: true });
 }));
 for (const button of document.querySelectorAll('[data-article]')) {
-  button.addEventListener('click', () => {
-    const article = articles[button.dataset.article];
+  button.addEventListener('click', async () => {
+    const key = button.dataset.article;
+    const article = articles[key];
     $('#article-title').textContent = article.title;
     $('#article-tag').textContent = article.tag;
-    $('#article-body').textContent = article.body;
+    $('#article-body').innerHTML = article.body;
     $('#article-source').href = article.url;
+    $('#article-media').innerHTML = '';
+    $('#article-telemetry').innerHTML = 'Connecting to NASA Deep Space Network...';
     $('#article').showModal();
+
+    if (window.voyagerLoop) cancelAnimationFrame(window.voyagerLoop);
+
+    if (key === 'perseverance') {
+      try {
+        const photo = await getPerseveranceLatest();
+        if (photo) {
+          $('#article-media').innerHTML = `<img src="${photo.img_src}" alt="Mars Rover latest photo" />`;
+          $('#article-telemetry').innerHTML = `
+            <div><strong>Camera</strong> <span>${photo.camera.full_name}</span></div>
+            <div><strong>Earth Date</strong> <span>${photo.earth_date}</span></div>
+            <div><strong>Sol (Martian Day)</strong> <span>${photo.sol}</span></div>
+          `;
+        } else {
+          $('#article-telemetry').innerHTML = 'No recent photos available.';
+        }
+      } catch (e) {
+        $('#article-telemetry').innerHTML = 'Failed to connect to NASA API.';
+      }
+    } else if (key === 'voyager') {
+      $('#article-media').innerHTML = '<img src="https://science.nasa.gov/wp-content/uploads/2023/11/voyager-1-1-jpg.webp" alt="Voyager 1" />';
+      $('#article-telemetry').innerHTML = `
+        <div><strong>Current Distance</strong> <span id="voyager-dist-km">...</span> km</div>
+        <div><strong>Distance (AU)</strong> <span id="voyager-dist-au">...</span> AU</div>
+        <div><strong>One-Way Light Time</strong> <span id="voyager-light">...</span> hours</div>
+      `;
+      const updateVoyager = () => {
+        if (!$('#article').open) return;
+        const tel = getVoyagerTelemetry();
+        if ($('#voyager-dist-km')) {
+          $('#voyager-dist-km').textContent = tel.distanceKm.toLocaleString(undefined, {minimumFractionDigits: 0, maximumFractionDigits: 0});
+          $('#voyager-dist-au').textContent = tel.distanceAu.toFixed(6);
+          $('#voyager-light').textContent = tel.lightTimeHours.toFixed(4);
+        }
+        window.voyagerLoop = requestAnimationFrame(updateVoyager);
+      };
+      updateVoyager();
+    } else if (key === 'webb') {
+      $('#article-media').innerHTML = '<img src="https://stsci-opo.org/STScI-01G7ETPF7DVBJMC4NDNXEPM6F7.png" alt="James Webb Space Telescope" />';
+      $('#article-telemetry').innerHTML = `
+        <div><strong>Orbit</strong> <span>L2 Lagrange Point</span></div>
+        <div><strong>Distance</strong> <span>~1.5 million km</span></div>
+        <div><strong>Primary Mirror</strong> <span>6.5 meters</span></div>
+      `;
+    } else if (key === 'horizon') {
+      $('#article-media').innerHTML = '<img src="https://science.nasa.gov/wp-content/uploads/2023/04/black-hole-1-jpeg.webp" alt="Black Hole" />';
+      $('#article-telemetry').innerHTML = `
+        <div><strong>Mass</strong> <span>4.31 million M☉</span></div>
+        <div><strong>Distance</strong> <span>26,673 light-years</span></div>
+        <div><strong>Event Horizon</strong> <span>~25.4 million km</span></div>
+      `;
+    } else {
+      $('#article-telemetry').innerHTML = '';
+    }
   });
 }
 
