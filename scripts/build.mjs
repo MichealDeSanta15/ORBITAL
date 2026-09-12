@@ -6,5 +6,6 @@ await mkdir(new URL('vendor/', output), { recursive: true });
 for (const file of ['index.html', 'styles.css', 'layout.css']) await copyFile(new URL(file, root), new URL(file, output));
 await cp(new URL('src/', root), new URL('src/', output), { recursive: true });
 await copyFile(new URL('node_modules/three/build/three.module.js', root), new URL('vendor/three.module.js', output));
+await cp(new URL('node_modules/three/examples/jsm/', root), new URL('vendor/jsm/', output), { recursive: true });
 await copyFile(new URL('node_modules/three/LICENSE', root), new URL('vendor/THREE-LICENSE.txt', output));
 console.log('Built ORBITAL into public/');

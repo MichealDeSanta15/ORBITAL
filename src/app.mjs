@@ -13,6 +13,30 @@ let audio;
 let audioOn = false;
 let audioBusy = false;
 const status = $('#render-status');
+let oscillators = [];
+let masterGain;
+let rumbleOsc;
+let rumbleGain;
+
+function applyAudioTheme(index) {
+  if (!audio || !audioOn) return;
+  const now = audio.currentTime;
+  const themes = [
+    { f: [55, 82.41, 110.12], r: 0 },       // 0 origin
+    { f: [65.41, 98.00, 130.81], r: 0 },    // 1 departure
+    { f: [73.42, 110.00, 146.83], r: 0 },   // 2 worlds
+    { f: [110, 164.81, 220.00], r: 0 },     // 3 nebula
+    { f: [41.20, 61.74, 82.41], r: 0.8 },   // 4 darkness
+    { f: [82.41, 123.47, 164.81], r: 0 },   // 5 galaxies
+    { f: [98.00, 146.83, 196.00], r: 0 },   // 6 missions
+    { f: [55, 82.41, 110.12], r: 0 }        // 7 beyond
+  ];
+  const t = themes[index] || themes[0];
+  oscillators.forEach((osc, i) => {
+    osc.frequency.setTargetAtTime(t.f[i], now, 2);
+  });
+  rumbleGain.gain.setTargetAtTime(t.r * 0.15, now, 2);
+}
 
 function updateMotion() {
   document.documentElement.classList.toggle('motion-paused', !motion);
@@ -50,7 +74,8 @@ function refreshJourney() {
   const progress = scrollProgress(scrollY, document.documentElement.scrollHeight, innerHeight);
   $('#progress').style.transform = `scaleX(${progress})`;
   $('.progress-track').setAttribute('aria-valuenow', String(Math.round(progress * 100)));
-  scene?.setScroll(progress);
+  scene?.setScroll(progress, scrollY);
+  applyAudioTheme(currentChapter);
 }
 function queueRefresh() {
   if (!framePending) { framePending = true; requestAnimationFrame(refreshJourney); }
@@ -107,18 +132,27 @@ $('#sound').addEventListener('click', async () => {
       const Audio = window.AudioContext || window.webkitAudioContext;
       if (!Audio) throw new Error('Web Audio unavailable');
       audio = new Audio();
-      const master = audio.createGain();
-      master.gain.value = 0.025;
-      master.connect(audio.destination);
+      masterGain = audio.createGain();
+      masterGain.gain.value = 0.025;
+      masterGain.connect(audio.destination);
       [55, 82.41, 110.12].forEach((frequency) => {
         const oscillator = audio.createOscillator();
         oscillator.type = 'sine';
         oscillator.frequency.value = frequency;
-        oscillator.connect(master);
+        oscillator.connect(masterGain);
         oscillator.start();
+        oscillators.push(oscillator);
       });
+      rumbleGain = audio.createGain();
+      rumbleGain.gain.value = 0;
+      rumbleGain.connect(audio.destination);
+      rumbleOsc = audio.createOscillator();
+      rumbleOsc.type = 'triangle';
+      rumbleOsc.frequency.value = 30;
+      rumbleOsc.connect(rumbleGain);
+      rumbleOsc.start();
     }
-    if (audioOn) await audio.suspend(); else await audio.resume();
+    if (audioOn) await audio.suspend(); else { await audio.resume(); applyAudioTheme(currentChapter); }
     audioOn = !audioOn;
     $('#sound').setAttribute('aria-pressed', String(audioOn));
     $('#sound span').textContent = audioOn ? 'on' : 'off';
