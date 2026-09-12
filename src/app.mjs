@@ -146,26 +146,12 @@ for (const button of document.querySelectorAll('[data-article]')) {
     if (window.voyagerLoop) cancelAnimationFrame(window.voyagerLoop);
 
     if (key === 'perseverance') {
-      try {
-        let photo = await getPerseveranceLatest();
-        if (photo) {
-          $('#article-media').innerHTML = `<img src="${photo.img_src}" alt="Mars Rover latest photo" />`;
-          $('#article-telemetry').innerHTML = `
-            <div><strong>Camera</strong> <span>${photo.camera.full_name}</span></div>
-            <div><strong>Earth Date</strong> <span>${photo.earth_date}</span></div>
-            <div><strong>Sol (Martian Day)</strong> <span>${photo.sol}</span></div>
-          `;
-        } else {
-          // Fallback to NASA Image Library
-          const img = await getNASAImage('mars rover perseverance');
-          $('#article-media').innerHTML = `<img src="${img}" alt="Mars Rover" />`;
-          $('#article-telemetry').innerHTML = '<div><strong>Status</strong> <span>Active on Mars</span></div>';
-        }
-      } catch (e) {
-        const img = await getNASAImage('mars rover perseverance');
-        $('#article-media').innerHTML = `<img src="${img}" alt="Mars Rover" />`;
-        $('#article-telemetry').innerHTML = '<div><strong>Status</strong> <span>Active on Mars</span></div>';
-      }
+      $('#article-media').innerHTML = `<iframe src="https://eyes.nasa.gov/apps/mars2020/#/home?embed=true" style="width:100%; min-height:350px; border:none; border-radius:4px;"></iframe>`;
+      $('#article-telemetry').innerHTML = `
+        <div><strong>Status</strong> <span>Active on Mars</span></div>
+        <div><strong>Location</strong> <span>Jezero Crater</span></div>
+        <div><strong>Mission</strong> <span>Astrobiology & Samples</span></div>
+      `;
     } else if (key === 'voyager') {
       $('#article-media').innerHTML = `<iframe src="https://eyes.nasa.gov/apps/solar-system/#/sc_voyager_1?embed=true" style="width:100%; min-height:350px; border:none; border-radius:4px;"></iframe>`;
       $('#article-telemetry').innerHTML = `
