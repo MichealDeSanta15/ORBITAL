@@ -1,5 +1,5 @@
 import { planets, chapters, articles, scrollProgress } from './data.mjs';
-import { getPerseveranceLatest, getNEOToday, getVoyagerTelemetry, getAPOD } from './api.mjs';
+import { getPerseveranceLatest, getNEOToday, getVoyagerTelemetry, getAPOD, getNASAImage } from './api.mjs';
 
 const $ = (selector) => document.querySelector(selector);
 const sections = [...document.querySelectorAll('.chapter')];
@@ -147,7 +147,7 @@ for (const button of document.querySelectorAll('[data-article]')) {
 
     if (key === 'perseverance') {
       try {
-        const photo = await getPerseveranceLatest();
+        let photo = await getPerseveranceLatest();
         if (photo) {
           $('#article-media').innerHTML = `<img src="${photo.img_src}" alt="Mars Rover latest photo" />`;
           $('#article-telemetry').innerHTML = `
@@ -156,13 +156,19 @@ for (const button of document.querySelectorAll('[data-article]')) {
             <div><strong>Sol (Martian Day)</strong> <span>${photo.sol}</span></div>
           `;
         } else {
-          $('#article-telemetry').innerHTML = 'No recent photos available.';
+          // Fallback to NASA Image Library
+          const img = await getNASAImage('mars rover perseverance');
+          $('#article-media').innerHTML = `<img src="${img}" alt="Mars Rover" />`;
+          $('#article-telemetry').innerHTML = '<div><strong>Status</strong> <span>Active on Mars</span></div>';
         }
       } catch (e) {
-        $('#article-telemetry').innerHTML = 'Failed to connect to NASA API.';
+        const img = await getNASAImage('mars rover perseverance');
+        $('#article-media').innerHTML = `<img src="${img}" alt="Mars Rover" />`;
+        $('#article-telemetry').innerHTML = '<div><strong>Status</strong> <span>Active on Mars</span></div>';
       }
     } else if (key === 'voyager') {
-      $('#article-media').innerHTML = '<img src="https://science.nasa.gov/wp-content/uploads/2023/11/voyager-1-1-jpg.webp" alt="Voyager 1" />';
+      const img = await getNASAImage('voyager 1 space');
+      $('#article-media').innerHTML = `<img src="${img || 'https://science.nasa.gov/wp-content/uploads/2023/11/voyager-1-1-jpg.webp'}" alt="Voyager 1" />`;
       $('#article-telemetry').innerHTML = `
         <div><strong>Current Distance</strong> <span id="voyager-dist-km">...</span> km</div>
         <div><strong>Distance (AU)</strong> <span id="voyager-dist-au">...</span> AU</div>
@@ -180,14 +186,16 @@ for (const button of document.querySelectorAll('[data-article]')) {
       };
       updateVoyager();
     } else if (key === 'webb') {
-      $('#article-media').innerHTML = '<img src="https://stsci-opo.org/STScI-01G7ETPF7DVBJMC4NDNXEPM6F7.png" alt="James Webb Space Telescope" />';
+      const img = await getNASAImage('james webb space telescope deep field');
+      $('#article-media').innerHTML = `<img src="${img || 'https://stsci-opo.org/STScI-01G7ETPF7DVBJMC4NDNXEPM6F7.png'}" alt="James Webb Space Telescope" />`;
       $('#article-telemetry').innerHTML = `
         <div><strong>Orbit</strong> <span>L2 Lagrange Point</span></div>
         <div><strong>Distance</strong> <span>~1.5 million km</span></div>
         <div><strong>Primary Mirror</strong> <span>6.5 meters</span></div>
       `;
     } else if (key === 'horizon') {
-      $('#article-media').innerHTML = '<img src="https://science.nasa.gov/wp-content/uploads/2023/04/black-hole-1-jpeg.webp" alt="Black Hole" />';
+      const img = await getNASAImage('black hole event horizon');
+      $('#article-media').innerHTML = `<img src="${img || 'https://science.nasa.gov/wp-content/uploads/2023/04/black-hole-1-jpeg.webp'}" alt="Black Hole" />`;
       $('#article-telemetry').innerHTML = `
         <div><strong>Mass</strong> <span>4.31 million M☉</span></div>
         <div><strong>Distance</strong> <span>26,673 light-years</span></div>

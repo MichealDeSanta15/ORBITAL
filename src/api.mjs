@@ -72,6 +72,21 @@ export async function getAPOD() {
 }
 
 /**
+ * Fetch an image from NASA Image and Video Library
+ */
+export async function getNASAImage(query) {
+  const url = `https://images-api.nasa.gov/search?q=${encodeURIComponent(query)}&media_type=image`;
+  const data = await fetchCached(url, `nasa_img_${query}`, 86400000);
+  if (data && data.collection && data.collection.items && data.collection.items.length > 0) {
+    const item = data.collection.items[Math.floor(Math.random() * Math.min(5, data.collection.items.length))];
+    let imgUrl = item.links[0].href;
+    // Upgrade thumb to medium if possible
+    return imgUrl.replace('~thumb', '~medium');
+  }
+  return null;
+}
+
+/**
  * Get real-time Voyager 1 distance and light time.
  * Calculates dynamically based on epoch data.
  */
