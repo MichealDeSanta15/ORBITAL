@@ -6,7 +6,15 @@ const urls = {
   'mars.jpg': 'https://www.solarsystemscope.com/textures/download/2k_mars.jpg',
   'saturn.jpg': 'https://www.solarsystemscope.com/textures/download/2k_saturn.jpg',
   'saturn_ring.png': 'https://www.solarsystemscope.com/textures/download/2k_saturn_ring_alpha.png',
-  'neptune.jpg': 'https://www.solarsystemscope.com/textures/download/2k_neptune.jpg'
+  'neptune.jpg': 'https://www.solarsystemscope.com/textures/download/2k_neptune.jpg',
+  'sun.jpg': 'https://www.solarsystemscope.com/textures/download/2k_sun.jpg',
+  'mercury.jpg': 'https://www.solarsystemscope.com/textures/download/2k_mercury.jpg',
+  'venus_surface.jpg': 'https://www.solarsystemscope.com/textures/download/2k_venus_surface.jpg',
+  'venus_atmosphere.jpg': 'https://www.solarsystemscope.com/textures/download/2k_venus_atmosphere.jpg',
+  'moon.jpg': 'https://www.solarsystemscope.com/textures/download/2k_moon.jpg',
+  'jupiter.jpg': 'https://www.solarsystemscope.com/textures/download/2k_jupiter.jpg',
+  'uranus.jpg': 'https://www.solarsystemscope.com/textures/download/2k_uranus.jpg',
+  'pluto.jpg': 'https://upload.wikimedia.org/wikipedia/commons/9/91/Pluto_Global_Map.jpg'
 };
 
 async function download() {

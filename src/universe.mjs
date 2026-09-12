@@ -42,27 +42,22 @@ export async function createUniverse(canvas, onFailure) {
   scene.add(group);
   
   const texLoader = new THREE.TextureLoader();
-  const tEarth = texLoader.load('./src/textures/earth.jpg');
-  const tEarthClouds = texLoader.load('./src/textures/earth_clouds.jpg');
-  const tMars = texLoader.load('./src/textures/mars.jpg');
-  const tSaturn = texLoader.load('./src/textures/saturn.jpg');
-  const tSaturnRing = texLoader.load('./src/textures/saturn_ring.png');
-  const tNeptune = texLoader.load('./src/textures/neptune.jpg');
-  const tAsteroid = texLoader.load('./src/textures/asteroid.jpg');
-  [tEarth, tEarthClouds, tMars, tSaturn, tNeptune, tSaturnRing, tAsteroid].forEach(t => {
-    t.colorSpace = THREE.SRGBColorSpace;
-    t.anisotropy = renderer.capabilities.getMaxAnisotropy();
-  });
+  const textures = {};
+  for (const name of ['earth', 'earth_clouds', 'mars', 'saturn', 'neptune', 'saturn_ring', 'asteroid', 'sun', 'mercury', 'venus_surface', 'venus_atmosphere', 'moon', 'jupiter', 'uranus', 'pluto']) {
+    textures[name] = texLoader.load(`./src/textures/${name}.${name === 'saturn_ring' ? 'png' : 'jpg'}`);
+    textures[name].colorSpace = THREE.SRGBColorSpace;
+    textures[name].anisotropy = renderer.capabilities.getMaxAnisotropy();
+  }
 
   const globeMat = new THREE.MeshStandardMaterial({ roughness: 0.8, metalness: 0.1 });
   const globe = new THREE.Mesh(new THREE.SphereGeometry(2.45, 128, 64), globeMat);
   group.add(globe);
   
-  const cloudMat = new THREE.MeshStandardMaterial({ map: tEarthClouds, transparent: true, opacity: 0.8, depthWrite: false, blending: THREE.AdditiveBlending });
+  const cloudMat = new THREE.MeshStandardMaterial({ transparent: true, opacity: 0.8, depthWrite: false, blending: THREE.AdditiveBlending });
   const clouds = new THREE.Mesh(new THREE.SphereGeometry(2.48, 128, 64), cloudMat);
   globe.add(clouds);
 
-  const saturnRingMat = new THREE.MeshStandardMaterial({ map: tSaturnRing, transparent: true, side: THREE.DoubleSide });
+  const saturnRingMat = new THREE.MeshStandardMaterial({ map: textures['saturn_ring'], transparent: true, side: THREE.DoubleSide });
   const saturnRing = new THREE.Mesh(new THREE.RingGeometry(2.8, 5.6, 128), saturnRingMat);
   saturnRing.rotation.set(-1.15,.18,-.25);
   group.add(saturnRing);
@@ -114,7 +109,7 @@ export async function createUniverse(canvas, onFailure) {
     posAtt.setXYZ(i, v.x, v.y, v.z);
   }
   asteroidGeo.computeVertexNormals();
-  const asteroidMat = new THREE.MeshStandardMaterial({ map: tAsteroid, bumpMap: tAsteroid, bumpScale: 0.08, roughness: 0.9, metalness: 0.1, transparent: false });
+  const asteroidMat = new THREE.MeshStandardMaterial({ map: textures['asteroid'], bumpMap: textures['asteroid'], bumpScale: 0.08, roughness: 0.9, metalness: 0.1, transparent: false });
   const debris = new THREE.InstancedMesh(asteroidGeo, asteroidMat, asteroidCount);
   const dummy = new THREE.Object3D();
   const asteroidData = [];
@@ -158,19 +153,56 @@ export async function createUniverse(canvas, onFailure) {
     if(name==='worlds'&&selected==='saturn'){target.ring=.85;target.scale=.68;}
     ringUniforms.uHole.value=target.hole;
     
-    // Texture assignment logic
     globeMat.color.setHex(0xffffff);
+    globeMat.emissive.setHex(0x000000);
+    globeMat.emissiveIntensity = 1.0;
+    dirLight.intensity = 2.5;
     saturnRingMat.color.setHex(0xffffff);
+    clouds.visible = false;
+    saturnRing.visible = false;
+    
     if (name === 'worlds') {
-      if (selected === 'earth') { globeMat.map = tEarth; clouds.visible = true; saturnRing.visible = false; }
-      if (selected === 'mars') { globeMat.map = tMars; clouds.visible = false; saturnRing.visible = false; }
-      if (selected === 'saturn') { globeMat.map = tSaturn; globeMat.color.setHex(0xaaaaaa); saturnRingMat.color.setHex(0x888888); clouds.visible = false; saturnRing.visible = true; }
-      if (selected === 'neptune') { globeMat.map = tNeptune; clouds.visible = false; saturnRing.visible = false; }
+      if (selected === 'sun' || selected === 'sirius' || selected === 'alpha_centauri') {
+        globeMat.map = textures['sun'];
+        globeMat.emissiveMap = textures['sun'];
+        let color = 0xffffff; // sun
+        if (selected === 'sirius') color = 0x99ccff;
+        if (selected === 'alpha_centauri') color = 0xffcc44;
+        globeMat.emissive.setHex(color);
+        globeMat.emissiveIntensity = 2.5; // trigger bloom flare
+        dirLight.intensity = 0.2; // Dim directional light so the star feels like the source
+      } else if (selected === 'venus') {
+        globeMat.map = textures['venus_surface'];
+        clouds.material.map = textures['venus_atmosphere'];
+        clouds.material.blending = THREE.NormalBlending;
+        clouds.material.opacity = 0.6; // Blend atmosphere with surface
+        clouds.visible = true;
+      } else if (selected === 'earth') {
+        globeMat.map = textures['earth'];
+        clouds.material.map = textures['earth_clouds'];
+        clouds.material.blending = THREE.AdditiveBlending;
+        clouds.material.opacity = 0.8;
+        clouds.visible = true;
+      } else if (selected === 'saturn') {
+        globeMat.map = textures['saturn'];
+        globeMat.color.setHex(0xaaaaaa);
+        saturnRingMat.color.setHex(0x888888);
+        saturnRing.visible = true;
+      } else {
+        // Generic planet handler (mercury, mars, jupiter, uranus, neptune, moon, pluto)
+        globeMat.map = textures[selected] || textures['earth'];
+      }
     } else if (name === 'darkness') {
-      globeMat.map = null; globeMat.color.setHex(0x000000); clouds.visible = false; saturnRing.visible = false;
+      globeMat.map = null;
+      globeMat.color.setHex(0x000000);
     } else {
-      globeMat.map = tEarth; clouds.visible = true; saturnRing.visible = false;
+      globeMat.map = textures['earth'];
+      clouds.material.map = textures['earth_clouds'];
+      clouds.material.blending = THREE.AdditiveBlending;
+      clouds.material.opacity = 0.8;
+      clouds.visible = true;
     }
+    
     globeMat.needsUpdate = true;
     
     dirty=true;
