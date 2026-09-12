@@ -1,0 +1,16 @@
+{
+  "name": "orbital-universe-explorer",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "dev": "npm run build && node scripts/serve.mjs",
+    "test": "node --test tests/data.test.mjs",
+    "test:browser": "playwright test",
+    "check": "node --check src/app.mjs && node --check src/universe.mjs && node --check src/data.mjs"
+  },
+  "engines": { "node": ">=20" },
+  "dependencies": { "three": "0.170.0" },
+  "devDependencies": { "@playwright/test": "1.51.1" }
+}

@@ -1,0 +1,39 @@
+stages:
+  - verify
+  - deploy
+
+workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - if: '$CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS'
+      when: never
+    - if: '$CI_COMMIT_BRANCH'
+
+verify-site:
+  stage: verify
+  image: mcr.microsoft.com/playwright:v1.51.1-noble
+  script:
+    - npm install --ignore-scripts --no-audit --no-fund
+    - npm run check
+    - npm test
+    - npm run build
+    - npm run test:browser -- --reporter=list
+  artifacts:
+    when: always
+    paths:
+      - public/
+      - test-results/
+    expire_in: 1 week
+
+deploy-pages:
+  stage: deploy
+  image: alpine:3.21
+  needs:
+    - job: verify-site
+      artifacts: true
+  script:
+    - test -f public/index.html
+  pages: true
+  rules:
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'

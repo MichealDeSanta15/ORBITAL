@@ -1,0 +1,154 @@
+import { planets, chapters, articles, scrollProgress } from './data.mjs';
+
+const $ = (selector) => document.querySelector(selector);
+const sections = [...document.querySelectorAll('.chapter')];
+const rail = [...document.querySelectorAll('.chapter-rail a')];
+const preference = matchMedia('(prefers-reduced-motion: reduce)');
+let motion = !preference.matches;
+let selectedPlanet = 'earth';
+let currentChapter = -1;
+let scene;
+let framePending = false;
+let audio;
+let audioOn = false;
+let audioBusy = false;
+const status = $('#render-status');
+
+function updateMotion() {
+  document.documentElement.classList.toggle('motion-paused', !motion);
+  document.body.classList.toggle('motion-paused', !motion);
+  $('#motion').textContent = motion ? 'Pause motion' : 'Resume motion';
+  $('#motion').setAttribute('aria-pressed', String(!motion));
+  scene?.setMotion(motion);
+}
+$('#motion').addEventListener('click', () => { motion = !motion; updateMotion(); });
+preference.addEventListener('change', (event) => { motion = !event.matches; updateMotion(); });
+updateMotion();
+
+if ('IntersectionObserver' in window) {
+  const reveals = new IntersectionObserver((entries, observer) => {
+    for (const entry of entries) if (entry.isIntersecting) {
+      entry.target.classList.add('visible');
+      observer.unobserve(entry.target);
+    }
+  }, { threshold: 0.08 });
+  document.querySelectorAll('.reveal').forEach((element) => reveals.observe(element));
+  document.documentElement.classList.add('js');
+}
+function refreshJourney() {
+  framePending = false;
+  let index = 0;
+  for (let i = 0; i < sections.length; i++) {
+    if (sections[i].getBoundingClientRect().top <= innerHeight * 0.55) index = i;
+  }
+  if (index !== currentChapter) {
+    currentChapter = index;
+    $('#chapter-label').textContent = `${String(index).padStart(2, '0')} / ${chapters[index]}`;
+    rail.forEach((link, i) => i === index ? link.setAttribute('aria-current', 'location') : link.removeAttribute('aria-current'));
+    scene?.setChapter(sections[index].dataset.scene, selectedPlanet);
+  }
+  const progress = scrollProgress(scrollY, document.documentElement.scrollHeight, innerHeight);
+  $('#progress').style.transform = `scaleX(${progress})`;
+  $('.progress-track').setAttribute('aria-valuenow', String(Math.round(progress * 100)));
+  scene?.setScroll(progress);
+}
+function queueRefresh() {
+  if (!framePending) { framePending = true; requestAnimationFrame(refreshJourney); }
+}
+addEventListener('scroll', queueRefresh, { passive: true });
+addEventListener('resize', queueRefresh);
+refreshJourney();
+
+for (const button of document.querySelectorAll('[data-planet]')) {
+  button.addEventListener('click', () => {
+    selectedPlanet = button.dataset.planet;
+    const planet = planets[selectedPlanet];
+    for (const key of ['name', 'type', 'description', 'diameter', 'year', 'distance']) $('#planet-' + key).textContent = planet[key];
+    document.querySelectorAll('[data-planet]').forEach((item) => item.setAttribute('aria-pressed', String(item === button)));
+    $('#orbit').value = '0';
+    scene?.setRotation(0);
+    scene?.setChapter(sections[currentChapter].dataset.scene, selectedPlanet);
+  });
+}
+$('#orbit').addEventListener('input', (event) => scene?.setRotation(Number(event.target.value) * Math.PI / 180));
+$('#quality').addEventListener('change', (event) => scene?.setQuality(event.target.value));
+
+const plan = $('#flight-plan');
+$('#menu-open').addEventListener('click', () => plan.showModal());
+for (const dialog of document.querySelectorAll('dialog')) {
+  dialog.querySelector('[data-close]').addEventListener('click', () => dialog.close());
+  dialog.addEventListener('click', (event) => {
+    const rect = dialog.getBoundingClientRect();
+    if (event.target === dialog && (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom)) dialog.close();
+  });
+}
+plan.querySelectorAll('a').forEach((link) => link.addEventListener('click', () => {
+  plan.close();
+  const destination = document.querySelector(link.getAttribute('href'));
+  destination.setAttribute('tabindex', '-1');
+  destination.focus({ preventScroll: true });
+}));
+for (const button of document.querySelectorAll('[data-article]')) {
+  button.addEventListener('click', () => {
+    const article = articles[button.dataset.article];
+    $('#article-title').textContent = article.title;
+    $('#article-tag').textContent = article.tag;
+    $('#article-body').textContent = article.body;
+    $('#article-source').href = article.url;
+    $('#article').showModal();
+  });
+}
+
+$('#sound').addEventListener('click', async () => {
+  if (audioBusy) return;
+  audioBusy = true;
+  try {
+    if (!audio) {
+      const Audio = window.AudioContext || window.webkitAudioContext;
+      if (!Audio) throw new Error('Web Audio unavailable');
+      audio = new Audio();
+      const master = audio.createGain();
+      master.gain.value = 0.025;
+      master.connect(audio.destination);
+      [55, 82.41, 110.12].forEach((frequency) => {
+        const oscillator = audio.createOscillator();
+        oscillator.type = 'sine';
+        oscillator.frequency.value = frequency;
+        oscillator.connect(master);
+        oscillator.start();
+      });
+    }
+    if (audioOn) await audio.suspend(); else await audio.resume();
+    audioOn = !audioOn;
+    $('#sound').setAttribute('aria-pressed', String(audioOn));
+    $('#sound span').textContent = audioOn ? 'on' : 'off';
+  } catch {
+    status.textContent = 'Ambient sound is unavailable in this browser.';
+  } finally { audioBusy = false; }
+});
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && audioOn) {
+    audioOn = false;
+    $('#sound').setAttribute('aria-pressed', 'false');
+    $('#sound span').textContent = 'off';
+    audio?.suspend().catch(() => {});
+  }
+});
+
+const loadingNotice = setTimeout(() => { status.textContent = '3D is taking longer to load. Every chapter remains available below.'; }, 8000);
+try {
+  const { createUniverse } = await import('./universe.mjs');
+  scene = await createUniverse($('#universe'), () => {
+    document.body.classList.remove('webgl-ready');
+    status.textContent = '3D rendering stopped. Continue in illustrated mode, or reload to retry.';
+  });
+  scene.setMotion(motion);
+  scene.setQuality($('#quality').value);
+  scene.setRotation(Number($('#orbit').value) * Math.PI / 180);
+  scene.setChapter(sections[currentChapter].dataset.scene, selectedPlanet);
+  document.body.classList.add('webgl-ready');
+  status.textContent = '';
+} catch (error) {
+  status.textContent = '3D is unavailable. Explore in illustrated mode, or reload to retry.';
+  console.warn('ORBITAL: using illustrated fallback', error);
+} finally { clearTimeout(loadingNotice); }
