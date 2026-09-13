@@ -121,26 +121,25 @@ window.addEventListener('orbital-auto-zoom', () => {
   window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
 });
 
-window.addEventListener('orbital-procedural-select', (e) => {
-  const { name, data } = e.detail;
-  $('#planet-type').textContent = 'PROCEDURAL / STAR';
-  $('#planet-name').textContent = 'Stellar Object ' + name.replace('proc_star_', '#');
-  $('#planet-description').textContent = 'A newly charted star in the Milky Way.';
-  
-  const temp = Math.floor(4000 + Math.random() * 20000);
-  const mass = (data.scale / 25).toFixed(2);
-  
-  $('#planet-diameter').textContent = (data.scale * 1392700).toLocaleString() + ' km';
-  $('#planet-mass').textContent = mass + ' M☉';
-  $('#planet-gravity').textContent = (274 * Math.random()).toFixed(1) + ' m/s²';
-  $('#planet-temperature').textContent = temp + ' K';
-  $('#planet-atmosphere').textContent = 'Hydrogen, Helium';
-  $('#planet-year').textContent = 'Galactic Orbit: ~250M yrs';
-  $('#planet-distance').textContent = 'Unknown LY';
-  $('#planet-moons_count').textContent = 'Multiple exoplanets detected';
-  $('#planet-minerals').textContent = 'Plasma, Trace Metals';
-  
-  document.querySelectorAll('[data-planet]').forEach((item) => item.setAttribute('aria-pressed', 'false'));
+window.addEventListener('orbital-scene-select', (e) => {
+  const clickedKey = e.detail;
+  if (planets[clickedKey]) {
+    selectedPlanet = clickedKey;
+    const planet = planets[selectedPlanet];
+    for (const key of ['name', 'type', 'description', 'diameter', 'mass', 'gravity', 'temperature', 'atmosphere', 'year', 'distance', 'minerals', 'moons_count']) {
+      const el = $('#planet-' + key);
+      if (el) el.textContent = planet[key];
+    }
+    
+    // Update the button active states
+    document.querySelectorAll('[data-planet]').forEach((item) => {
+      item.setAttribute('aria-pressed', String(item.dataset.planet === selectedPlanet));
+    });
+    
+    // Check if it's off-screen in the picker and scroll to it
+    const activeBtn = document.querySelector(`[data-planet="${selectedPlanet}"]`);
+    if (activeBtn) activeBtn.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
 });
 
 $('#orbit').addEventListener('input', (event) => scene?.setRotation(Number(event.target.value) * Math.PI / 180));

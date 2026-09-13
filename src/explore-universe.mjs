@@ -236,18 +236,11 @@ export async function createUniverse(canvas, onFailure) {
   const raycaster = new THREE.Raycaster();
   raycaster.params.Points.threshold = 2500;
   
-  let targetInterpolation = 0; // For auto-zoom animation
-  
   function setTargetPlanet(name) {
     if (!spaceObjects[name]) name = 'earth';
     targetPlanet = name;
-    targetInterpolation = 1.0; // Start auto-zoom animation
     dirty = true;
-    
-    // Dispatch event to HUD with procedurally generated stats if it's a procedural object
-    if (name.startsWith('proc_')) {
-      window.dispatchEvent(new CustomEvent('orbital-procedural-select', { detail: { name, data: spaceObjects[name] } }));
-    }
+    window.dispatchEvent(new CustomEvent('orbital-auto-zoom'));
   }
   function setScroll(value, pixelY) { scroll = clamp(value); dirty = true; }
   
@@ -269,37 +262,22 @@ export async function createUniverse(canvas, onFailure) {
   
   function onClick(event) {
     pointer.set((event.clientX/innerWidth-.5)*2, -(event.clientY/innerHeight-.5)*2);
-    if (targetPlanet === 'milky_way') {
-      raycaster.setFromCamera(pointer, camera);
-      const allTargets = [stars, galaxy, ...uniGroup.children];
-      const intersects = raycaster.intersectObjects(allTargets, true);
-      if (intersects.length > 0) {
-        const hit = intersects[0];
-        
-        if (hit.object === stars || hit.object === galaxy) {
-          // Compute world position of the point
-          const pos = hit.point;
-          // Extract color
-          const color = new THREE.Color().fromBufferAttribute(hit.object.geometry.attributes.aColor, hit.index);
-          
-          const starId = 'proc_star_' + hit.index;
-          if (!spaceObjects[starId]) {
-            // Register procedurally generated star
-            spaceObjects[starId] = { pos: [pos.x, pos.y, pos.z], scale: hit.object === galaxy ? 200 : 25, type: 'star', color: 0xffffff, emissive: color.getHex() };
-            spawnObject(starId, spaceObjects[starId]);
-          }
-          setTargetPlanet(starId);
-        } else {
-          // Clicked a mesh! Find its key.
-          let clickedKey = null;
-          for (const [k, m] of Object.entries(meshes)) {
-            if (m === hit.object || m === hit.object.parent) {
-              clickedKey = k;
-              break;
-            }
-          }
-          if (clickedKey) setTargetPlanet(clickedKey);
+    raycaster.setFromCamera(pointer, camera);
+    const allTargets = [...uniGroup.children]; // Only click official verified objects
+    const intersects = raycaster.intersectObjects(allTargets, true);
+    if (intersects.length > 0) {
+      const hit = intersects[0];
+      // Clicked a mesh! Find its key.
+      let clickedKey = null;
+      for (const [k, m] of Object.entries(meshes)) {
+        if (m === hit.object || m === hit.object.parent) {
+          clickedKey = k;
+          break;
         }
+      }
+      if (clickedKey && clickedKey !== targetPlanet) {
+        setTargetPlanet(clickedKey);
+        window.dispatchEvent(new CustomEvent('orbital-scene-select', { detail: clickedKey }));
       }
     }
   }
@@ -324,19 +302,6 @@ export async function createUniverse(canvas, onFailure) {
     
     if(!motion&&!dirty)return;
     if(motion)time+=delta;
-    
-    if (targetInterpolation > 0) {
-      targetInterpolation -= delta * 0.8;
-      if (targetInterpolation <= 0) targetInterpolation = 0;
-      scroll += (1.0 - scroll) * 0.1;
-      dirty = true;
-      if (scroll > 0.999) {
-        scroll = 1.0;
-        targetInterpolation = 0;
-      }
-      // Inform the UI to update the page scrollbar if needed
-      window.dispatchEvent(new CustomEvent('orbital-auto-zoom', { detail: scroll }));
-    }
     
     for (const [key, mesh] of Object.entries(meshes)) {
       mesh.rotation.y = time * 0.05 + (key===targetPlanet?rotation:0);
