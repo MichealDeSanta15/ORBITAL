@@ -95,10 +95,13 @@
           
           <div class="picker-category">GALACTIC CORE</div>
           <button data-planet="sagittarius_a" aria-pressed="false">Sagittarius A*</button>
-          <button data-planet="milky_way" aria-pressed="false">The Milky Way (Macro View)</button>
+          
+          <div class="picker-category">MACRO VIEWS</div>
+          <button data-planet="solar_system" aria-pressed="false">The Solar System</button>
+          <button data-planet="milky_way" aria-pressed="false">The Milky Way</button>
         </div>
         
-        <article class="planet-info" aria-live="polite" aria-atomic="true" style="opacity: 0; transition: opacity 0.5s; background: rgba(6, 8, 13, 0.85); padding: 20px; border: 1px solid var(--line); backdrop-filter: blur(10px); border-radius: 4px; margin-top: 10px; pointer-events: auto;">
+        <article class="planet-info" aria-live="polite" aria-atomic="true" style="opacity: 0; transition: opacity 0.5s; background: rgba(6, 8, 13, 0.85); padding: 20px; border: 1px solid var(--line); backdrop-filter: blur(10px); border-radius: 4px; margin-top: 10px; pointer-events: auto; max-height: 40vh; overflow-y: auto; overflow-x: hidden;">
           <div class="eyebrow" id="planet-type">TERRESTRIAL / 03</div>
           <h3 id="planet-name">Earth</h3>
           <p id="planet-description">A living ocean world. The only place in the universe where life is known to exist.</p>

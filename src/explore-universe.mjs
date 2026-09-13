@@ -48,6 +48,7 @@ const spaceObjects = {
   kepler_186f: { pos: [-2500, 800, 3000], scale: 1.1, type: 'rock', color: 0xc2b280, tex: 'mars' },
   cancri_55_e: { pos: [1800, 1200, -600], scale: 1.9, type: 'lava', color: 0xff3300, tex: 'venus_surface' },
 
+  solar_system: { pos: [0, 0, 0], scale: 1000, type: 'invisible' },
   sagittarius_a: { pos: [0, 0, -25000], scale: 250, type: 'black_hole', color: 0x000000 },
   milky_way: { pos: [0, 0, -25000], scale: 1, type: 'galaxy' }
 };
@@ -90,7 +91,7 @@ export async function createUniverse(canvas, onFailure) {
   
   const texLoader = new THREE.TextureLoader();
   const textures = {};
-  for (const name of ['earth', 'earth_clouds', 'mars', 'saturn', 'neptune', 'saturn_ring', 'asteroid', 'sun', 'mercury', 'venus_surface', 'venus_atmosphere', 'moon', 'jupiter', 'uranus']) {
+  for (const name of ['earth', 'earth_clouds', 'mars', 'saturn', 'neptune', 'saturn_ring', 'asteroid', 'sun', 'mercury', 'venus_surface', 'venus_atmosphere', 'moon', 'jupiter', 'uranus', 'sgr_a']) {
     textures[name] = texLoader.load(`./src/textures/${name}.${name === 'saturn_ring' ? 'png' : 'jpg'}`);
     textures[name].colorSpace = THREE.SRGBColorSpace;
     textures[name].anisotropy = renderer.capabilities.getMaxAnisotropy();
@@ -110,6 +111,15 @@ export async function createUniverse(canvas, onFailure) {
   
   function spawnObject(key, data) {
     if (meshes[key]) return; // Already exists
+    
+    if (data.type === 'invisible') {
+      const mesh = new THREE.Object3D();
+      mesh.position.set(...data.pos);
+      uniGroup.add(mesh);
+      meshes[key] = mesh;
+      return;
+    }
+    
     const mat = new THREE.MeshStandardMaterial({ roughness: 0.8, metalness: 0.1 });
     const mesh = new THREE.Mesh(baseGeo, mat);
     
@@ -133,10 +143,10 @@ export async function createUniverse(canvas, onFailure) {
     } else if (data.type === 'black_hole') {
       mat.color.setHex(0x000000);
       mat.emissive.setHex(0x000000);
-      const bhRing = new THREE.Mesh(ringGeo, blackHoleRingMat);
-      bhRing.rotation.set(-1.15, 0.18, -0.25);
-      bhRing.scale.setScalar(1.5);
-      mesh.add(bhRing);
+      const spriteMat = new THREE.SpriteMaterial({ map: textures['sgr_a'], color: 0xffffff, blending: THREE.AdditiveBlending, depthWrite: false });
+      const sprite = new THREE.Sprite(spriteMat);
+      sprite.scale.set(6, 6, 1); // Relative to the black hole sphere scale
+      mesh.add(sprite);
     } else if (data.type === 'lava') {
       mat.map = textures[data.tex] || textures['earth'];
       mat.color.setHex(data.color);
