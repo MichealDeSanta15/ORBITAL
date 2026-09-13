@@ -43,7 +43,7 @@ export async function createUniverse(canvas, onFailure) {
   
   const texLoader = new THREE.TextureLoader();
   const textures = {};
-  for (const name of ['earth', 'earth_clouds', 'mars', 'saturn', 'neptune', 'saturn_ring', 'asteroid', 'sun', 'mercury', 'venus_surface', 'venus_atmosphere', 'moon', 'jupiter', 'uranus', 'pluto']) {
+  for (const name of ['earth', 'earth_clouds', 'mars', 'saturn', 'neptune', 'saturn_ring', 'asteroid', 'sun', 'mercury', 'venus_surface', 'venus_atmosphere', 'moon', 'jupiter', 'uranus']) {
     textures[name] = texLoader.load(`./src/textures/${name}.${name === 'saturn_ring' ? 'png' : 'jpg'}`);
     textures[name].colorSpace = THREE.SRGBColorSpace;
     textures[name].anisotropy = renderer.capabilities.getMaxAnisotropy();
@@ -188,8 +188,44 @@ export async function createUniverse(canvas, onFailure) {
         globeMat.color.setHex(0xaaaaaa);
         saturnRingMat.color.setHex(0x888888);
         saturnRing.visible = true;
+      } else if (selected === 'pluto') {
+        globeMat.map = textures['mercury'];
+        globeMat.color.setHex(0xc8a183);
+      } else if (selected === 'io') {
+        globeMat.map = textures['moon'];
+        globeMat.color.setHex(0xffd700);
+      } else if (selected === 'europa') {
+        globeMat.map = textures['moon'];
+        globeMat.color.setHex(0xe6f2ff);
+      } else if (selected === 'ganymede') {
+        globeMat.map = textures['mercury'];
+        globeMat.color.setHex(0xa39d99);
+      } else if (selected === 'callisto') {
+        globeMat.map = textures['mercury'];
+        globeMat.color.setHex(0x797571);
+      } else if (selected === 'titan') {
+        globeMat.map = textures['venus_atmosphere'];
+        globeMat.color.setHex(0xffb84d);
+      } else if (selected === 'enceladus') {
+        globeMat.map = textures['moon'];
+        globeMat.color.setHex(0xffffff);
+      } else if (selected === 'ceres') {
+        globeMat.map = textures['moon'];
+        globeMat.color.setHex(0x888888);
+      } else if (selected === 'vesta') {
+        globeMat.map = textures['asteroid'];
+        globeMat.color.setHex(0xbbbbbb);
+      } else if (selected === 'eris') {
+        globeMat.map = textures['moon'];
+        globeMat.color.setHex(0xdddddd);
+      } else if (selected === 'makemake') {
+        globeMat.map = textures['mars'];
+        globeMat.color.setHex(0xd19a71);
+      } else if (selected === 'haumea') {
+        globeMat.map = textures['moon'];
+        globeMat.color.setHex(0xeeeeee);
       } else {
-        // Generic planet handler (mercury, mars, jupiter, uranus, neptune, moon, pluto)
+        // Generic planet handler
         globeMat.map = textures[selected] || textures['earth'];
       }
     } else if (name === 'darkness') {

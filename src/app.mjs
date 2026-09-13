@@ -106,7 +106,7 @@ for (const button of document.querySelectorAll('[data-planet]')) {
   button.addEventListener('click', () => {
     selectedPlanet = button.dataset.planet;
     const planet = planets[selectedPlanet];
-    for (const key of ['name', 'type', 'description', 'diameter', 'year', 'distance', 'minerals', 'moons_count']) $('#planet-' + key).textContent = planet[key];
+    for (const key of ['name', 'type', 'description', 'diameter', 'mass', 'gravity', 'temperature', 'atmosphere', 'year', 'distance', 'minerals', 'moons_count']) $('#planet-' + key).textContent = planet[key];
     document.querySelectorAll('[data-planet]').forEach((item) => item.setAttribute('aria-pressed', String(item === button)));
     $('#orbit').value = '0';
     scene?.setRotation(0);
