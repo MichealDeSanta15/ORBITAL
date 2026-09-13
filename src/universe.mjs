@@ -161,16 +161,47 @@ export async function createUniverse(canvas, onFailure) {
     clouds.visible = false;
     saturnRing.visible = false;
     
-    if (name === 'worlds') {
-      if (selected === 'sun' || selected === 'sirius' || selected === 'alpha_centauri') {
+    if (name === 'worlds' || selected === 'milky_way') {
+      if (selected === 'milky_way') {
+        // Macro view of the galaxy
+        target = { ...states.galaxies, galaxy: 1.0, nebula: 0.05 };
+        globeMat.map = null;
+        clouds.visible = false;
+        saturnRing.visible = false;
+      } else if (selected === 'sagittarius_a') {
+        globeMat.map = null;
+        globeMat.color.setHex(0x000000); // Event horizon
+        globeMat.emissive.setHex(0x000000);
+        target.ring = 1.0;
+        target.hole = 1.0; // Triggers the blazing orange shader
+        dirLight.intensity = 0;
+      } else if (selected === 'sun' || selected === 'sirius' || selected === 'alpha_centauri' || selected === 'betelgeuse' || selected === 'uy_scuti' || selected === 'rigel') {
         globeMat.map = textures['sun'];
         globeMat.emissiveMap = textures['sun'];
         let color = 0xffffff; // sun
-        if (selected === 'sirius') color = 0x99ccff;
+        if (selected === 'sirius' || selected === 'rigel') color = 0x99ccff;
         if (selected === 'alpha_centauri') color = 0xffcc44;
+        if (selected === 'betelgeuse') color = 0xff3300;
+        if (selected === 'uy_scuti') color = 0xcc1100;
+        
         globeMat.emissive.setHex(color);
-        globeMat.emissiveIntensity = 2.5; // trigger bloom flare
-        dirLight.intensity = 0.2; // Dim directional light so the star feels like the source
+        globeMat.emissiveIntensity = (selected === 'uy_scuti' || selected === 'betelgeuse' || selected === 'rigel') ? 3.5 : 2.5; 
+        dirLight.intensity = 0.2;
+      } else if (selected === 'cancri_55_e') {
+        globeMat.map = textures['venus_surface'];
+        globeMat.color.setHex(0xff3300);
+        globeMat.emissiveMap = textures['venus_surface'];
+        globeMat.emissive.setHex(0x990000);
+        globeMat.emissiveIntensity = 2.0; // glowing lava
+      } else if (selected === 'trappist_1e') {
+        globeMat.map = textures['earth'];
+        globeMat.color.setHex(0x4682b4); // deep ocean
+      } else if (selected === 'proxima_b') {
+        globeMat.map = textures['earth'];
+        globeMat.color.setHex(0x556b2f); // dark rocky/plant
+      } else if (selected === 'kepler_186f') {
+        globeMat.map = textures['mars'];
+        globeMat.color.setHex(0xc2b280); // arid earth-like
       } else if (selected === 'venus') {
         globeMat.map = textures['venus_surface'];
         clouds.material.map = textures['venus_atmosphere'];
@@ -227,6 +258,11 @@ export async function createUniverse(canvas, onFailure) {
       } else {
         // Generic planet handler
         globeMat.map = textures[selected] || textures['earth'];
+      }
+      
+      // If we are showing the macro galaxy view, rotate it slightly differently
+      if (selected === 'milky_way') {
+        target.x = 0; target.y = 0; target.scale = 0;
       }
     } else if (name === 'darkness') {
       globeMat.map = null;
