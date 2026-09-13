@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#06080d">
+  <meta name="description"
+    content="ORBITAL — an interactive journey from our pale blue dot to the edge of the observable universe.">
+  <title>ORBITAL — Beyond the familiar</title>
+  <link rel="stylesheet" href="./explore.css">
+  <link rel="stylesheet" href="./layout.css">
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three.module.js",
+        "three/addons/": "./vendor/jsm/"
+      }
+    }
+  </script>
+  <script type="module" src="./src/explore.mjs"></script>
+</head>
+
+<body>
+  <a class="skip-link" href="#main">Skip to exploration</a>
+  <div class="cosmos" aria-hidden="true">
+    <div class="fallback-world"></div><canvas id="universe"></canvas>
+  </div>
+  <div class="grain" aria-hidden="true"></div>
+  <header class="header">
+    <a class="wordmark" href="#home" aria-label="Orbital home"><span class="brand-icon" aria-hidden="true">◉</span>
+      ORBITAL<span class="edition">EXPLORATION PROGRAM / 001</span></a>
+    <div class="header-actions"><button id="sound" aria-pressed="false">Sound <span>off</span></button><button
+        id="menu-open" aria-haspopup="dialog">Flight plan <span aria-hidden="true">↗</span></button></div>
+  </header>
+  <aside class="chapter-rail" aria-label="Journey chapters">
+    <a href="#home" aria-label="01 Origin" aria-current="location"><span>01</span></a>
+    <a href="#departure" aria-label="02 Departure"><span>02</span></a>
+    <a href="#worlds" aria-label="03 Other worlds"><span>03</span></a>
+    <a href="#nebula" aria-label="04 Stellar nursery"><span>04</span></a>
+    <a href="#darkness" aria-label="05 Event horizon"><span>05</span></a>
+    <a href="#galaxies" aria-label="06 Cosmic ocean"><span>06</span></a>
+    <a href="#missions" aria-label="07 Our messengers"><span>07</span></a>
+    <a href="#beyond" aria-label="08 Beyond"><span>08</span></a>
+  </aside>
+  <main id="main" style="height: 500vh;">
+    <!-- The page is now a pure scroll-track for the 3D engine. -->
+    <div id="targeting-hud" style="position: fixed; top: 100px; left: 4vw; z-index: 10; max-width: 450px; pointer-events: none;">
+      <div class="copy reveal" style="pointer-events: auto;">
+        <p class="eyebrow" style="color: var(--accent);">TARGETING COMPUTER</p>
+        <h2 id="worlds-title" style="font-size: 30px;">SELECT DESTINATION</h2>
+        <div class="planet-picker" role="group" aria-label="Choose a planet" style="background: rgba(6, 8, 13, 0.85); padding: 20px; border: 1px solid var(--line); backdrop-filter: blur(10px); border-radius: 4px; max-height: 40vh; overflow-y: auto;">
+          <div class="picker-category" style="margin-top:0;">STARS</div>
+          <button data-planet="sun" aria-pressed="false">Sun</button>
+          <button data-planet="sirius" aria-pressed="false">Sirius</button>
+          <button data-planet="alpha_centauri" aria-pressed="false">Alpha Centauri</button>
+          
+          <div class="picker-category">PLANETS</div>
+          <button data-planet="mercury" aria-pressed="false">Mercury</button>
+          <button data-planet="venus" aria-pressed="false">Venus</button>
+          <button data-planet="earth" aria-pressed="true">Earth</button>
+          <button data-planet="mars" aria-pressed="false">Mars</button>
+          <button data-planet="jupiter" aria-pressed="false">Jupiter</button>
+          <button data-planet="saturn" aria-pressed="false">Saturn</button>
+          <button data-planet="uranus" aria-pressed="false">Uranus</button>
+          <button data-planet="neptune" aria-pressed="false">Neptune</button>
+          
+          <div class="picker-category">DWARF PLANETS</div>
+          <button data-planet="pluto" aria-pressed="false">Pluto</button>
+          <button data-planet="ceres" aria-pressed="false">Ceres</button>
+          <button data-planet="vesta" aria-pressed="false">Vesta</button>
+          <button data-planet="eris" aria-pressed="false">Eris</button>
+          <button data-planet="haumea" aria-pressed="false">Haumea</button>
+          <button data-planet="makemake" aria-pressed="false">Makemake</button>
+          
+          <div class="picker-category">MOONS</div>
+          <button data-planet="moon" aria-pressed="false">Luna</button>
+          <button data-planet="io" aria-pressed="false">Io</button>
+          <button data-planet="europa" aria-pressed="false">Europa</button>
+          <button data-planet="ganymede" aria-pressed="false">Ganymede</button>
+          <button data-planet="callisto" aria-pressed="false">Callisto</button>
+          <button data-planet="titan" aria-pressed="false">Titan</button>
+          <button data-planet="enceladus" aria-pressed="false">Enceladus</button>
+          
+          <div class="picker-category">EXOPLANETS</div>
+          <button data-planet="proxima_b" aria-pressed="false">Proxima Centauri b</button>
+          <button data-planet="trappist_1e" aria-pressed="false">TRAPPIST-1e</button>
+          <button data-planet="kepler_186f" aria-pressed="false">Kepler-186f</button>
+          <button data-planet="cancri_55_e" aria-pressed="false">55 Cancri e</button>
+          
+          <div class="picker-category">SUPERGIANTS</div>
+          <button data-planet="betelgeuse" aria-pressed="false">Betelgeuse</button>
+          <button data-planet="uy_scuti" aria-pressed="false">UY Scuti</button>
+          <button data-planet="rigel" aria-pressed="false">Rigel</button>
+          
+          <div class="picker-category">GALACTIC CORE</div>
+          <button data-planet="sagittarius_a" aria-pressed="false">Sagittarius A*</button>
+          <button data-planet="milky_way" aria-pressed="false">The Milky Way (Macro View)</button>
+        </div>
+        
+        <article class="planet-info" aria-live="polite" aria-atomic="true" style="opacity: 0; transition: opacity 0.5s; background: rgba(6, 8, 13, 0.85); padding: 20px; border: 1px solid var(--line); backdrop-filter: blur(10px); border-radius: 4px; margin-top: 10px; pointer-events: auto;">
+          <div class="eyebrow" id="planet-type">TERRESTRIAL / 03</div>
+          <h3 id="planet-name">Earth</h3>
+          <p id="planet-description">A living ocean world. The only place in the universe where life is known to exist.</p>
+          <dl>
+            <div><dt>EQUATORIAL DIAMETER</dt><dd id="planet-diameter">12,742 km</dd></div>
+            <div><dt>MASS</dt><dd id="planet-mass">5.97 × 10²⁴ kg</dd></div>
+            <div><dt>SURFACE GRAVITY</dt><dd id="planet-gravity">9.807 m/s²</dd></div>
+            <div><dt>AVERAGE TEMPERATURE</dt><dd id="planet-temperature">15°C</dd></div>
+            <div><dt>ATMOSPHERE</dt><dd id="planet-atmosphere">78% Nitrogen, 21% Oxygen, 1% Argon</dd></div>
+            <div><dt>ORBITAL PERIOD</dt><dd id="planet-year">365.25 days</dd></div>
+            <div><dt>DISTANCE FROM SUN</dt><dd id="planet-distance">149.6 million km</dd></div>
+            <div><dt>KNOWN MOONS</dt><dd id="planet-moons_count">1</dd></div>
+            <div><dt>MINERALS & RESOURCES</dt><dd id="planet-minerals">Iron, Oxygen, Silicon, Magnesium</dd></div>
+          </dl>
+          <div class="orbit-control"><label for="orbit">ORBITAL POSITION</label><input type="range" id="orbit" min="0" max="360" value="0" aria-label="Rotate planet" /></div>
+        </article>
+      </div>
+    </div>
+  </main>
+  <div class="flight-hud"><span id="chapter-label">00 / ORIGIN</span>
+    <div class="progress-track" role="progressbar" aria-label="Journey progress" aria-valuemin="0" aria-valuemax="100"
+      aria-valuenow="0"><span id="progress"></span></div><button id="motion" aria-pressed="false">Pause
+      motion</button><label class="quality-label">DETAIL <select id="quality" aria-label="Rendering quality">
+        <option value="standard">Standard</option>
+        <option value="high">High</option>
+      </select></label>
+  </div>
+  <p id="render-status" role="status">Preparing the universe…</p>
+  <noscript>
+    <p class="no-script">Enable JavaScript for interactive 3D. You can still scroll to explore every chapter.</p>
+  </noscript>
+  <dialog id="flight-plan" aria-labelledby="plan-title">
+    <div class="dialog-top"><span class="eyebrow">YOUR FLIGHT PLAN</span><button data-close
+        aria-label="Close flight plan">Close ×</button></div>
+    <h2 id="plan-title">Choose your<br><em>next frontier.</em></h2>
+    <nav aria-label="Flight plan"><a href="#home">00 <span>Origin</span> ↗</a><a href="#departure">01 <span>Leaving
+          home</span> ↗</a><a href="#worlds">02 <span>Other worlds</span> ↗</a><a href="#nebula">03 <span>Stellar
+          nursery</span> ↗</a><a href="#darkness">04 <span>Event horizon</span> ↗</a><a href="#galaxies">05 <span>Cosmic
+          ocean</span> ↗</a><a href="#missions">06 <span>Our messengers</span> ↗</a><a href="#beyond">07
+        <span>Beyond</span> ↗</a></nav>
+  </dialog>
+  <dialog id="article" aria-labelledby="article-title">
+    <div class="dialog-top"><span class="eyebrow">ORBITAL / FIELD NOTES</span><button data-close
+        aria-label="Close field notes">Close ×</button></div>
+    <div class="article-content">
+      <div id="article-media" class="article-media"></div>
+      <div class="article-text">
+        <p id="article-tag" class="eyebrow"></p>
+        <h2 id="article-title"></h2>
+        <p id="article-body" class="body-copy"></p>
+        <div id="article-telemetry" class="article-telemetry"></div>
+        <a id="article-source" class="text-link" target="_blank" rel="noopener noreferrer">Explore at NASA ↗</a>
+      </div>
+    </div>
+  </dialog>
+</body>
+
+</html>
