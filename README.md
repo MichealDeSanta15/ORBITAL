@@ -5,7 +5,7 @@ beyond — real planetary imagery, real orbital mechanics, and a black hole you 
 look through. Built as a static site: no backend, no tracking, no framework.
 
 <p>
-  <a href="https://michealdesanta15.github.io/space-exploration/">Live site</a> ·
+  <a href="https://michealdesanta15.github.io/ORBITAL/">Live site</a> ·
   <a href="credits.html">Image credits</a> ·
   <a href="explore.html">Free-flight mode</a>
 </p>
@@ -146,42 +146,118 @@ boots with no network at all.
 
 ## Getting started
 
-Requires Node 20+.
+### Requirements
+
+| | |
+|---|---|
+| **Node.js** | 20 or newer (`node --version`) |
+| **npm** | 10 or newer (ships with Node) |
+| **A browser** | any current Chrome, Edge, Firefox or Safari, with WebGL 2 |
+| **Disk** | ~250 MB (mostly `node_modules`) + 12 MB of build output |
+
+Nothing else is needed. There is no database, no API key and no build service —
+the whole site is static files.
+
+### Install and run
 
 ```bash
+git clone https://github.com/MichealDeSanta15/ORBITAL.git
+cd ORBITAL
 npm install
-
-npm run dev      # build, then serve on http://127.0.0.1:4173
-npm run build    # production build into public/
-npm run serve    # serve an existing build
+npm run dev
 ```
 
-Works identically on macOS, Linux and Windows — nothing shells out to `&&`,
-`sips` or any POSIX utility on the paths you need. The server takes
-`--port`/`--host` if 4173 is taken, and the only macOS-only scripts are
-`npm run icons` and `npm run textures`, which regenerate assets already
-committed to the repo (they explain this and exit cleanly elsewhere).
+Then open **http://127.0.0.1:4173**.
 
-### Verifying
+`npm run dev` builds the site and starts a local server. The server watches
+nothing — after changing source files, stop it (Ctrl-C) and run `npm run dev`
+again, or run `npm run build` in a second terminal.
+
+### All commands
+
+| Command | What it does |
+|---|---|
+| `npm run dev` | Build, then serve on <http://127.0.0.1:4173> |
+| `npm run build` | Production build into `public/` (and mirror to `dist/`) |
+| `npm run build:dev` | Unminified build with inline sourcemaps, for debugging |
+| `npm run serve` | Serve an existing `public/` build |
+| `npm start` | Alias for `npm run serve` |
+| `npm test` | 64 unit tests: data, orbital maths, astronomy, guide engine, build output |
+| `npm run check` | Boots all three pages in a jsdom + WebGL shim and drives the UI |
+| `npm run verify` | `build` → `test` → `check`, the same order CI runs |
+| `npm run test:browser` | Playwright suite against real Chromium (needs `npx playwright install`) |
+| `npm run textures` | Re-download the planetary imagery (macOS only) |
+| `npm run icons` | Regenerate the PWA icons and OG card (macOS only) |
+
+### Changing the port
+
+The server binds `127.0.0.1:4173` by default.
 
 ```bash
-npm test         # 62 unit tests: data, orbital maths, astronomy, guide, build, server
-npm run check    # boots all three pages in jsdom and drives the UI (no browser needed)
-npm run verify   # build + test + check, in the order CI runs them
+npm run serve -- --port 4174
+npm run serve -- --host 0.0.0.0     # expose on your network (phones, tablets)
 ```
 
-`npm test:browser` runs the Playwright suite in `tests/browser/` against a real
-Chrome with SwiftShader. Those tests need `npx playwright install`, and they are
-the ones CI runs — the jsdom harness is the fast local gate that catches wiring
-bugs before you leave the terminal.
+`--host 0.0.0.0` is how you test the WebXR/AR sky view from a phone: the camera
+and motion sensors need a real device on the same network.
+
+### Windows
+
+Everything works on Windows from PowerShell or cmd. The npm scripts avoid `&&`
+chaining, so nothing depends on a POSIX shell. If `npm install` fails on
+`esbuild`, delete `node_modules` and reinstall — a `node_modules` copied from
+another OS carries the wrong native binary.
+
+`npm run textures` and `npm run icons` require macOS (`sips`/`qlmanage`); they
+print a clear message and exit cleanly elsewhere. The assets they produce are
+already committed, so you never need them.
+
+### What to look at
+
+- `/` — the story. Scroll it top to bottom, or press `J`/`K` to step chapters.
+- `/explore.html` — free flight. `WASD` to pan, drag to orbit, scroll to zoom.
+- `/credits.html` — every image with its source and licence.
+- Press `G` anywhere for the offline question engine.
+- `⌘K` / `Ctrl-K` for the command palette.
+- Chapters **05** (nebula) and **06** (black hole) are long scroll-driven
+  descents — keep scrolling to travel into them.
+
+### Deploying
+
+The build output is plain static files, so any host works.
+
+```bash
+npm run build          # writes public/ and dist/
+```
+
+- **GitHub Pages** — publish the `public/` directory (or use the included
+  workflow). Relative paths mean it works from a project subpath with no config.
+- **GitLab Pages** — `.gitlab-ci.yml` is included and publishes `public/` on the
+  default branch.
+- **Netlify / Cloudflare Pages / S3** — publish directory `dist/`, build
+  command `npm run build`, no rewrite rules.
+
+The service worker precaches the shell, so a second visit works offline.
+
+### Troubleshooting
+
+| Symptom | Cause and fix |
+|---|---|
+| `Port 4173 is already in use` | `npm run serve -- --port 4174`, or stop the other process |
+| Blank page, no 3D | WebGL is blocked. The site falls back to plain text; check `chrome://gpu` |
+| Everything renders but is slow | Use the **DETAIL** selector in the bottom HUD. The quality governor also steps resolution down automatically after a few slow seconds |
+| `Cannot find module 'esbuild'` | `rm -rf node_modules && npm install` |
+| Fonts look wrong | The four woff2 files are committed; if they are missing, `git checkout assets/fonts` |
+| Old version after a rebuild | The service worker is serving cache. Hard-reload, or unregister it in DevTools → Application |
+| Tests fail right after cloning | `npm run verify` builds first; `npm test` alone skips build-output tests when `public/` is absent |
 
 ## Roadmap
 
-[`ROADMAP.md`](ROADMAP.md) tracks what is done, what is known to be missing
-(including an honest note on the ray-marched nebula that was attempted and
-reverted), and what comes next. Short version of the gaps: the browser test
-suite has never run against a real browser, hotspots cover 4 of 25 bodies, and
-the deployment is blocked on push credentials.
+[`ROADMAP.md`](ROADMAP.md) tracks what is done, what is known to be missing,
+and what comes next. Current gaps: the Playwright runner stalls on the machine
+this was built on (the app itself is fine under a real Chromium), and the
+nebula is layered noise rather than a ray-marched volume — that was attempted
+and reverted, with the reasoning recorded.
 
 ## Data & provenance
 

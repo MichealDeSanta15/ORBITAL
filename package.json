@@ -8,6 +8,7 @@
     "build:dev": "node scripts/build.mjs --dev",
     "dev": "node scripts/run.mjs build:dev serve",
     "serve": "node scripts/serve.mjs",
+    "start": "node scripts/serve.mjs",
     "icons": "node scripts/make-icons.mjs",
     "textures": "node scripts/fetch-textures.mjs",
     "test": "node --test tests/data.test.mjs tests/build.test.mjs tests/serve.test.mjs tests/devbuild.test.mjs tests/engines.test.mjs",
