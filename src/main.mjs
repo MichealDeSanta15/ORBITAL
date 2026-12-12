@@ -242,6 +242,10 @@ function selectBody(id, { scrollTo = false } = {}) {
   $('#body-tagline').textContent = body.tagline;
   $('#body-blurb').textContent = body.blurb;
 
+  // One short announcement per selection, rather than a live region over the
+  // whole panel (which would narrate every slider movement).
+  $('#inspector-announce').textContent = `${body.name}. ${body.type.split('·')[0].trim()}. ${body.tagline}`;
+
   const stats = [
     ['Diameter', body.diameter],
     ['Mass', body.massLabel],

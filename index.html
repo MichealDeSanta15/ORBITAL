@@ -152,7 +152,10 @@
         </div>
 
         <!-- Inspector -->
-        <article class="inspector" aria-live="polite">
+        <article class="inspector">
+          <!-- Announcements are scoped to the selection itself; a live region on
+               the whole inspector would read out every slider tick. -->
+          <p class="sr-only" aria-live="polite" id="inspector-announce"></p>
           <div class="inspector-head">
             <div>
               <p class="eyebrow" id="body-type">TERRESTRIAL PLANET · 03</p>

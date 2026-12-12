@@ -430,6 +430,9 @@ if (mode === 'main') {
       $('#body-name').textContent === 'Saturn', $('#body-name').textContent);
     check('clicking Saturn updates the pressed state',
       saturnButton.getAttribute('aria-pressed') === 'true');
+    check('selecting a world is announced once',
+      ($('#inspector-announce')?.textContent ?? '').includes('Saturn'),
+      $('#inspector-announce')?.textContent);
     check('compare size produces real bar widths', (() => {
       const compare = $('#atlas-compare');
       if (!compare) return false;
