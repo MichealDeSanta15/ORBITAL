@@ -414,7 +414,7 @@ const raw = [
     moonCount: 0, day: 0, tilt: 0, a: 0,
     palette: ['#ff6b3d', '#d03a12', '#5c1200'],
     facts: [
-      ['Radius', '~764 × the Sun’s'],
+      ['Radius', '~886 × the Sun’s'],
       ['Mass loss', 'One Earth-mass of gas per year'],
       ['Fate', 'Type II supernova (within 100,000 years)'],
       ['Great Dimming', '2019–2020 dust event'],

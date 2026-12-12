@@ -332,3 +332,20 @@ test('each scale-ladder rung is labelled with its own order of magnitude', async
       `${cosmicLadder[i].label} does not exceed ${cosmicLadder[i - 1].label}`);
   }
 });
+
+test('a star’s stated radius matches its own radius field', async () => {
+  const { bodies } = await import('../src/data.mjs');
+  const sunRadius = bodies.sun.radiusKm;
+
+  // Betelgeuse's fact card read "~764 × the Sun's" while its radius field
+  // implied 886 — the two numbers are shown in the same panel.
+  for (const [id, body] of Object.entries(bodies)) {
+    const fact = body.facts?.find(([term]) => term === 'Radius');
+    if (!fact) continue;
+    const stated = Number(fact[1].match(/[\d,.]+/)?.[0]?.replace(/,/g, ''));
+    if (!Number.isFinite(stated)) continue;
+    const implied = body.radiusKm / sunRadius;
+    assert.ok(Math.abs(stated - implied) / implied < 0.02,
+      `${id} states ${stated} solar radii but its radius field implies ${implied.toFixed(0)}`);
+  }
+});

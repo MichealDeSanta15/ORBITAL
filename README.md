@@ -118,7 +118,7 @@ npm run serve    # serve an existing build
 ### Verifying
 
 ```bash
-npm test         # 38 unit tests: data integrity, orbital maths, build output
+npm test         # 39 unit tests: data integrity, orbital maths, build output
 npm run check    # boots all three pages in jsdom and drives the UI (no browser needed)
 npm run verify   # build + test + check, in the order CI runs them
 ```
