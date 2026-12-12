@@ -54,7 +54,8 @@ the same data as the story page.
   distances, baked into a 60 KB module at build time.
 - **Offline-first.** A service worker precaches the shell; every fact, article
   and quiz lives in the bundle. Live NASA APOD / NEO / ISS feeds are optional
-  enhancements that degrade silently.
+  enhancements that fall back to bundled snapshots — the cards show real
+  astronomy with no network, never an error state.
 - **Ask ORBITAL** — an offline question-answering engine (`G`). Not a language
   model: a deterministic intent matcher over the bundled numbers, so every
   answer is traceable and testable. Ask "how much would I weigh on Mars",
@@ -69,9 +70,20 @@ the same data as the story page.
 - **Command palette** (`⌘K` / `Ctrl-K`) over every chapter, world and field note.
 - **Keyboard navigation** — `J`/`K` or `PageUp`/`PageDown` walk chapters, `1`–`0`
   jump straight to one, `Home`/`End` to the ends.
+- **Scroll motion** — parallax, pinned hero, per-word headline reveals driven by
+  CSS `animation-timeline: view()`, and a magnetic cursor that leans toward
+  controls. All of it collapses to static under `prefers-reduced-motion`.
+- **Atlas instruments** — a day-length dial, a log-scale year ring, a
+  temperature gauge and atmosphere composition bars, all derived from each
+  body's own numbers. Drag the globe to spin it; a flick carries inertia.
+- **Glossary** — 22 terms from AU to tidal locking, filterable.
+- **Free flight** — WASD panning, a live minimap, time warp from 1 day/s to
+  100 years/s, a guided tour of all 25 worlds, and frame export.
 - **Weight calculator** using real surface gravities, and a **ten-rung scale
-  ladder** from a city (10⁴ m) to the observable universe (8.8 × 10²⁶ m), each
-  rung labelled with the order of magnitude it actually is.
+  ladder** from a city (10⁴ m) to the observable universe (8.8 × 10²⁶ m). Each
+  rung is labelled with the order of magnitude it actually is, and drawn at a
+  proportional size — a disc for a body, a ring for an orbit, a star scatter for
+  a galaxy — so the relationship between stops is visible, not just asserted.
 - **Accessibility as a constraint, not an afterthought:** a skip link, live
   regions on the boot sequence, focus management in every dialog, `aria-pressed`
   on all toggles, and a full reduced-motion path. The site reads fine with
@@ -93,7 +105,11 @@ src/
     scenes.mjs          the ten narrative scenes + SceneDirector
     flight.mjs          free-flight layout, picking, camera rig
   services/live.mjs     APOD / NEO / ISS with cache and graceful failure
+  data/space.mjs        glossary, launch schedule, offline snapshots
   services/guide.mjs    offline question answering over the dataset
+  services/instruments.mjs  day dial, year ring, temperature gauge, atmo bars
+  services/motion.mjs   scroll hooks, magnetic cursor, word-split reveals
+  services/ladder-art.mjs   proportional geometry for each ladder rung
   services/sky.mjs      equatorial → horizontal astronomy for sky/AR view
   services/moon.mjs     moon phase and the SVG phase disc
   services/pwa.mjs      service-worker registration
@@ -112,7 +128,9 @@ scripts/
 ```
 
 The build is ~2 s and emits **11.6 MB total across 57 files**, of which the
-JavaScript is **875 KB raw → 251 KB gzip → 211 KB brotli**. Almost all of the
+JavaScript is **918 KB raw → 264 KB gzip → 222 KB brotli**. The story page ships
+its above-the-fold CSS inline and loads the rest asynchronously; production also
+mirrors the output to `dist/` for hosts that expect it. Almost all of the
 remaining weight is public-domain planetary imagery.
 
 The service worker precaches the whole shell — three pages, every JS chunk, the
@@ -140,7 +158,7 @@ committed to the repo (they explain this and exit cleanly elsewhere).
 ### Verifying
 
 ```bash
-npm test         # 61 unit tests: data, orbital maths, astronomy, guide, build, server
+npm test         # 62 unit tests: data, orbital maths, astronomy, guide, build, server
 npm run check    # boots all three pages in jsdom and drives the UI (no browser needed)
 npm run verify   # build + test + check, in the order CI runs them
 ```
