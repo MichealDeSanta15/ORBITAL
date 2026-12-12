@@ -18,6 +18,9 @@ const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 
 const state = {
   focus: 'system',
+  timeWarp: 0,          // days of simulation per second
+  keys: new Set(),
+  tour: null,
   compressed: true,
   orbits: true,
   labels: true,
@@ -78,11 +81,24 @@ async function init() {
   wireUI();
 
   // Frame loop lives on the stage; we just piggyback for DOM updates.
+  let simTime = Date.now();
   stage.onFrame((time, delta) => {
     stage.pointer = { x: 0, y: 0 };
+
+    // WASD panning, applied before the rig integrates so it feels immediate.
+    if (state.keys.size) flight.pan(delta, state.keys);
+
+    // Time warp: advance the orbital epoch and re-lay the planets. The rig
+    // follows whatever it is focused on, so the camera keeps its world.
+    if (state.timeWarp) {
+      simTime += delta * state.timeWarp * 86400000;
+      flight.setDate(new Date(simTime));
+    }
+
     flight.update(time, delta);
     paintLabels();
     paintHud();
+    paintMinimap();
   });
 
   $('#render-status').textContent = 'Ready. Drag to orbit, scroll to zoom, click a world.';
@@ -221,6 +237,81 @@ function selectTarget(id, { fromFlight = false } = {}) {
   $('#hud-target').textContent = body.name.toUpperCase();
 }
 
+/* ── minimap ──────────────────────────────────────────────────────────────── */
+
+let minimapTimer = 0;
+
+/**
+ * A top-down plot of the system with the camera's footprint.
+ *
+ * Redrawn every ~6 frames: it is orientation information, not an animation, and
+ * a canvas repaint per frame would cost more than the whole HUD.
+ */
+function paintMinimap() {
+  minimapTimer += 1;
+  if (minimapTimer < 6) return;
+  minimapTimer = 0;
+
+  const canvas = document.getElementById('minimap');
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+
+  const dpr = Math.min(devicePixelRatio || 1, 2);
+  const size = canvas.clientWidth || 160;
+  if (canvas.width !== size * dpr) {
+    canvas.width = size * dpr;
+    canvas.height = size * dpr;
+  }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, size, size);
+
+  const cx = size / 2;
+  const cy = size / 2;
+
+  // Scale so the outermost plotted body fits with a margin.
+  let maxR = 1;
+  for (const { group } of flight.entries.values()) {
+    if (!group) continue;
+    maxR = Math.max(maxR, Math.hypot(group.position.x, group.position.z));
+  }
+  const scale = (size / 2 - 8) / maxR;
+
+  // Sun.
+  ctx.fillStyle = '#ffb84d';
+  ctx.beginPath();
+  ctx.arc(cx, cy, 2.4, 0, Math.PI * 2);
+  ctx.fill();
+
+  for (const [id, entry] of flight.entries) {
+    if (id === 'sun' || !entry.group) continue;
+    const x = cx + entry.group.position.x * scale;
+    const y = cy + entry.group.position.z * scale;
+    const isFocus = id === flight.focusId;
+    ctx.fillStyle = isFocus ? '#ffd79a' : 'rgba(242,244,247,0.55)';
+    ctx.beginPath();
+    ctx.arc(x, y, isFocus ? 3 : 1.6, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Camera footprint + viewing direction.
+  const cam = stage.camera.position;
+  const px = cx + cam.x * scale;
+  const py = cy + cam.z * scale;
+  ctx.strokeStyle = 'rgba(127,214,255,0.85)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.arc(px, py, 4, 0, Math.PI * 2);
+  ctx.stroke();
+  const dirX = flight.rig.target.x - cam.x;
+  const dirZ = flight.rig.target.z - cam.z;
+  const len = Math.hypot(dirX, dirZ) || 1;
+  ctx.beginPath();
+  ctx.moveTo(px, py);
+  ctx.lineTo(px + (dirX / len) * 12, py + (dirZ / len) * 12);
+  ctx.stroke();
+}
+
 function step(direction) {
   const index = ORDER.indexOf(state.focus);
   const next = ORDER[(index + direction + ORDER.length) % ORDER.length];
@@ -333,15 +424,94 @@ function wireUI() {
   $('#btn-prev').addEventListener('click', () => step(-1));
   $('#btn-next').addEventListener('click', () => step(1));
 
+  const WARP_LABELS = ['paused', '1 day / s', '1 week / s', '1 month / s', '1 year / s', '10 years / s', '100 years / s'];
+  const WARP_DAYS = [0, 1, 7, 30, 365, 3650, 36500];
+  const warp = $('#time-warp');
+  const warpOut = $('#time-warp-out');
+  const syncWarp = () => {
+    const index = Number(warp.value);
+    state.timeWarp = WARP_DAYS[index];
+    warpOut.textContent = WARP_LABELS[index];
+  };
+  warp?.addEventListener('input', syncWarp);
+  syncWarp?.();
+
+  // WASD / arrows pan the rig. Arrow keys previously stepped the target list,
+  // so stepping moves to J/K and the arrows fly.
   addEventListener('keydown', (event) => {
     if (/input|select|textarea/i.test(document.activeElement.tagName)) return;
-    if (event.key === 'ArrowRight') { event.preventDefault(); step(1); }
-    else if (event.key === 'ArrowLeft') { event.preventDefault(); step(-1); }
-    else if (event.key === 'Escape') selectTarget('system');
-    else if (event.key === 'l' || event.key === 'L') {
+    const key = event.key.toLowerCase();
+    if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(key)) {
+      // Shift multiplies the pan speed for crossing the outer system.
+      state.keys.add(event.shiftKey && key.length === 1 ? key.toUpperCase() : key);
+      event.preventDefault();
+      return;
+    }
+    if (key === 'j') { event.preventDefault(); step(-1); }
+    else if (key === 'k') { event.preventDefault(); step(1); }
+    else if (key === 'escape') selectTarget('system');
+    else if (key === 'l') {
       const toggle = $('#toggle-labels');
       toggle.checked = !toggle.checked;
       toggle.dispatchEvent(new Event('change'));
+    }
+  });
+  addEventListener('keyup', (event) => {
+    const key = event.key.toLowerCase();
+    state.keys.delete(key);
+    state.keys.delete(key.toUpperCase());
+  });
+  addEventListener('blur', () => state.keys.clear());
+
+  // Guided tour: walk every target in order, holding each for a few seconds.
+  const tourButton = $('#btn-tour');
+  tourButton?.addEventListener('click', () => {
+    if (state.tour) {
+      clearTimeout(state.tour);
+      state.tour = null;
+      tourButton.textContent = '▶ Guided tour';
+      tourButton.setAttribute('aria-pressed', 'false');
+      return;
+    }
+    tourButton.textContent = '■ Stop tour';
+    tourButton.setAttribute('aria-pressed', 'true');
+    let index = 0;
+    const visit = () => {
+      if (index >= ORDER.length) {
+        state.tour = null;
+        tourButton.textContent = '▶ Guided tour';
+        tourButton.setAttribute('aria-pressed', 'false');
+        return;
+      }
+      selectTarget(ORDER[index]);
+      index += 1;
+      state.tour = setTimeout(visit, 5200);
+    };
+    visit();
+  });
+
+  // Screenshot: the WebGL canvas needs preserveDrawingBuffer, which costs, so
+  // render one fresh frame into a throwaway 2D canvas at capture time instead.
+  $('#btn-shot')?.addEventListener('click', () => {
+    try {
+      const source = stage.renderer.domElement;
+      const output = document.createElement('canvas');
+      output.width = source.width;
+      output.height = source.height;
+      output.getContext('2d').drawImage(source, 0, 0);
+      output.toBlob((blob) => {
+        if (!blob) return;
+        const link = document.createElement('a');
+        link.download = `orbital-${state.focus}-${Date.now()}.png`;
+        link.href = URL.createObjectURL(blob);
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(link.href), 4000);
+        $('#render-status').textContent = 'Image saved.';
+        $('#render-status').classList.remove('done');
+        setTimeout(() => $('#render-status').classList.add('done'), 2600);
+      });
+    } catch {
+      $('#render-status').textContent = 'This browser would not export the frame.';
     }
   });
 
@@ -355,6 +525,13 @@ function wireUI() {
   const hash = location.hash.slice(1);
   if (hash && bodies[hash]) selectTarget(hash);
 }
+
+// Read-only handle for the headless harness, same as the story page.
+globalThis.__orbital = {
+  get flight() { return flight; },
+  get stage() { return stage; },
+  get state() { return state; },
+};
 
 init();
 

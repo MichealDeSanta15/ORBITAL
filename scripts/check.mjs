@@ -872,7 +872,29 @@ if (mode === 'main') {
     const before = $('#target-name').textContent;
     click(next);
     advanceFrames(4);
-    check('targeting a world announces the change',
+    check('the minimap canvas exists', Boolean($('#minimap')));
+  check('time warp offers a speed control', Boolean($('#time-warp')));
+  check('free flight offers a guided tour', Boolean($('#btn-tour')));
+  check('free flight offers a screenshot', Boolean($('#btn-shot')));
+
+  // WASD must reach the rig, not just the DOM: hold W, advance frames, and
+  // confirm the camera target actually moved.
+  {
+    const before = globalThis.__orbital?.flight
+      ? { x: globalThis.__orbital.flight.rig.target.x, z: globalThis.__orbital.flight.rig.target.z }
+      : null;
+    window.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'w', bubbles: true }));
+    advanceFrames(12);
+    window.dispatchEvent(new window.KeyboardEvent('keyup', { key: 'w', bubbles: true }));
+    const after = globalThis.__orbital?.flight
+      ? { x: globalThis.__orbital.flight.rig.target.x, z: globalThis.__orbital.flight.rig.target.z }
+      : null;
+    check('WASD pans the flight rig',
+      before && after && (Math.abs(after.x - before.x) + Math.abs(after.z - before.z)) > 0.5,
+      before ? `moved ${(Math.abs(after.x - before.x) + Math.abs(after.z - before.z)).toFixed(2)} units` : 'no flight');
+  }
+
+  check('targeting a world announces the change',
     ($('#target-announce')?.textContent ?? '').length > 3,
     $('#target-announce')?.textContent);
 

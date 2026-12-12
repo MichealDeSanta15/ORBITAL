@@ -43,6 +43,9 @@ export class Flight {
     this.stage = stage;
     this.entries = new Map();   // id -> { body, group, radius, orbit }
     this.compressed = true;
+    // The simulation epoch. update() re-lays the planets every frame, so it
+    // must use this rather than `new Date()` or time-warp has no effect.
+    this.date = new Date();
     this.focusId = 'system';
     this.onSelect = null;
     this.onHover = null;
@@ -292,6 +295,9 @@ export class Flight {
     }
   }
 
+  /** Advance (or set) the simulation epoch. */
+  setDate(date) { this.date = date; this.layout(date); }
+
   setCompressed(value) {
     this.compressed = value;
     this.buildOrbits();
@@ -301,6 +307,40 @@ export class Flight {
   }
 
   /* ── focus ─────────────────────────────────────────────────────────────── */
+
+  /**
+   * WASD / arrow-key panning across the ecliptic plane.
+   *
+   * The camera keeps its own yaw, so movement is relative to the view
+   * direction rather than to world axes — pressing W always goes "forward"
+   * from where you are looking.
+   */
+  pan(dt, keys) {
+    const speed = (this.rig.goalDistance * 0.85 + 2) * dt;
+    let forward = 0;
+    let strafe = 0;
+    if (keys.has('w') || keys.has('arrowup')) forward += 1;
+    if (keys.has('s') || keys.has('arrowdown')) forward -= 1;
+    if (keys.has('a') || keys.has('arrowleft')) strafe -= 1;
+    if (keys.has('d') || keys.has('arrowright')) strafe += 1;
+    if (!forward && !strafe) return false;
+
+    // Flatten the view direction onto the orbital plane: flying "up" out of
+    // the system is disorienting, so pitch is ignored here.
+    const fx = -Math.sin(this.rig.yaw);
+    const fz = -Math.cos(this.rig.yaw);
+    const sx = Math.cos(this.rig.yaw);
+    const sz = -Math.sin(this.rig.yaw);
+
+    const dx = (fx * forward + sx * strafe) * speed;
+    const dz = (fz * forward + sz * strafe) * speed;
+    this.rig.goalTarget.x += dx;
+    this.rig.goalTarget.z += dz;
+    this.rig.target.x += dx;
+    this.rig.target.z += dz;
+    this.autoRotate = false;
+    return true;
+  }
 
   focus(id, { notify = true } = {}) {
     this.focusId = id;
@@ -372,7 +412,7 @@ export class Flight {
 
   update(time, delta) {
     this.clock += delta;
-    this.layout();
+    this.layout(this.date);
 
     // Slow spin so nothing looks frozen.
     for (const [id, entry] of this.entries) {

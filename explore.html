@@ -78,7 +78,18 @@
         <button class="chip" id="btn-prev">← Previous</button>
         <button class="chip" id="btn-next">Next →</button>
       </div>
+
+      <div class="flight-nav">
+        <button class="chip" id="btn-tour">▶ Guided tour</button>
+        <button class="chip" id="btn-shot">Save image</button>
+      </div>
     </section>
+
+    <!-- Minimap -->
+    <div class="minimap-wrap" aria-hidden="true">
+      <canvas id="minimap"></canvas>
+      <span class="minimap-label">SYSTEM</span>
+    </div>
 
     <!-- Live HUD -->
     <div class="flight-hud">
@@ -97,6 +108,11 @@
       <div class="hud-cell">
         <span class="hud-k">FPS</span>
         <span class="hud-v" id="hud-fps">—</span>
+      </div>
+      <div class="hud-cell hud-warp">
+        <label class="hud-k" for="time-warp">WARP</label>
+        <input id="time-warp" type="range" min="0" max="6" step="1" value="0" aria-describedby="time-warp-out" />
+        <span class="hud-v" id="time-warp-out">paused</span>
       </div>
       <div class="hud-cell grow">
         <label class="hud-k" for="quality">DETAIL</label>
