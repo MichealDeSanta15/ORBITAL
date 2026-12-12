@@ -1,0 +1,60 @@
+# Build ORBITAL and publish it to GitHub Pages.
+#
+# The site is fully static, so the only job is: install, verify, build, upload.
+# `npm run verify` is the gate — build + 64 unit tests + the jsdom runtime
+# harness across all three pages. If any of that fails the deploy stops, which
+# is deliberate: a broken build should never reach the live URL.
+
+name: Deploy to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# One deploy at a time, but let a running one finish rather than cancelling it
+# half way through an upload.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Verify (build + tests + runtime harness)
+        run: npm run verify
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: public
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v4
