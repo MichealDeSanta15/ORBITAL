@@ -96,7 +96,7 @@ scripts/
 ```
 
 The build is ~2 s and emits **12.7 MB total across 57 files**, of which the
-JavaScript is **840 KB raw → 239 KB gzip → 201 KB brotli**. Almost all of the
+JavaScript is **843 KB raw → 240 KB gzip → 201 KB brotli**. Almost all of the
 remaining weight is public-domain planetary imagery.
 
 The service worker precaches the whole shell — three pages, every JS chunk, the
