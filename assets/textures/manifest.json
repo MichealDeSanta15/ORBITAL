@@ -1,0 +1,262 @@
+{
+  "generated": "2026-12-11T16:17:09.015Z",
+  "textures": [
+    {
+      "file": "callisto.jpg",
+      "name": "Callisto — global map (USGS)",
+      "credit": "USGS / NASA (public domain)",
+      "bytes": 123344,
+      "source": "https://upload.wikimedia.org/wikipedia/commons/9/96/Callisto_USGS_global_small.jpg",
+      "fetched": "2026-12-11T16:16:59.439Z"
+    },
+    {
+      "file": "ceres.jpg",
+      "name": "Ceres — albedo (artistic)",
+      "credit": "Solar System Scope (CC-BY 4.0)",
+      "bytes": 256940,
+      "source": "https://www.solarsystemscope.com/textures/download/2k_ceres_fictional.jpg",
+      "fetched": "2026-12-11T16:16:31.379Z"
+    },
+    {
+      "file": "earth_bump.jpg",
+      "name": "Earth — relief",
+      "credit": "threex.planets (MIT)",
+      "bytes": 121850,
+      "source": "https://cdn.jsdelivr.net/gh/jeromeetienne/threex.planets@master/images/earthbump1k.jpg",
+      "fetched": "2026-12-11T16:15:46.178Z"
+    },
+    {
+      "file": "earth_clouds.jpg",
+      "name": "Earth — cloud layer",
+      "credit": "Solar System Scope (CC-BY 4.0)",
+      "bytes": 815128,
+      "source": "https://www.solarsystemscope.com/textures/download/8k_earth_clouds.jpg",
+      "fetched": "2026-12-11T16:15:41.802Z"
+    },
+    {
+      "file": "earth_day.jpg",
+      "name": "Earth — true colour albedo",
+      "credit": "Solar System Scope / NASA Blue Marble (CC-BY 4.0)",
+      "bytes": 1248670,
+      "source": "https://www.solarsystemscope.com/textures/download/8k_earth_daymap.jpg",
+      "fetched": "2026-12-11T16:15:28.175Z"
+    },
+    {
+      "file": "earth_night.jpg",
+      "name": "Earth — night lights",
+      "credit": "Solar System Scope / NASA Black Marble (CC-BY 4.0)",
+      "bytes": 177994,
+      "source": "https://www.solarsystemscope.com/textures/download/8k_earth_nightmap.jpg",
+      "fetched": "2026-12-11T16:15:45.933Z"
+    },
+    {
+      "file": "enceladus.jpg",
+      "name": "Enceladus — map (Cassini)",
+      "credit": "NASA / JPL / SSI (public domain)",
+      "bytes": 825356,
+      "source": "https://upload.wikimedia.org/wikipedia/commons/a/ac/Map_of_Enceladus_December_2008_PIA11145.jpg",
+      "fetched": "2026-12-11T16:17:01.517Z"
+    },
+    {
+      "file": "eris.jpg",
+      "name": "Eris — albedo (artistic)",
+      "credit": "Solar System Scope (CC-BY 4.0)",
+      "bytes": 241992,
+      "source": "https://www.solarsystemscope.com/textures/download/2k_eris_fictional.jpg",
+      "fetched": "2026-12-11T16:16:36.285Z"
+    },
+    {
+      "file": "europa.jpg",
+      "name": "Europa — global mosaic (Galileo)",
+      "credit": "NASA / JPL / USGS (public domain)",
+      "bytes": 112746,
+      "source": "https://upload.wikimedia.org/wikipedia/commons/2/26/Europa_Voyager_GalileoSSI_global_mosaic.jpg",
+      "fetched": "2026-12-11T16:16:58.997Z"
+    },
+    {
+      "file": "ganymede.jpg",
+      "name": "Ganymede — map (Voyager/Galileo)",
+      "credit": "Björn Jónsson / NASA (public domain)",
+      "bytes": 485046,
+      "source": "https://upload.wikimedia.org/wikipedia/commons/d/db/Map_of_Ganymede_by_Bj%C3%B6rn_J%C3%B3nsson.jpg",
+      "fetched": "2026-12-11T16:16:59.231Z"
+    },
+    {
+      "file": "haumea.jpg",
+      "name": "Haumea — albedo (artistic)",
+      "credit": "Solar System Scope (CC-BY 4.0)",
+      "bytes": 230016,
+      "source": "https://www.solarsystemscope.com/textures/download/2k_haumea_fictional.jpg",
+      "fetched": "2026-12-11T16:16:37.823Z"
+    },
+    {
+      "file": "io.jpg",
+      "name": "Io — global mosaic (Galileo)",
+      "credit": "NASA / JPL / USGS (public domain)",
+      "bytes": 401319,
+      "source": "https://upload.wikimedia.org/wikipedia/commons/4/48/Io_for_GeoHacks.jpg",
+      "fetched": "2026-12-11T16:16:58.871Z"
+    },
+    {
+      "file": "jupiter.jpg",
+      "name": "Jupiter",
+      "credit": "Solar System Scope / NASA (CC-BY 4.0)",
+      "bytes": 396475,
+      "source": "https://www.solarsystemscope.com/textures/download/8k_jupiter.jpg",
+      "fetched": "2026-12-11T16:16:21.768Z"
+    },
+    {
+      "file": "makemake.jpg",
+      "name": "Makemake — albedo (artistic)",
+      "credit": "Solar System Scope (CC-BY 4.0)",
+      "bytes": 251502,
+      "source": "https://www.solarsystemscope.com/textures/download/2k_makemake_fictional.jpg",
+      "fetched": "2026-12-11T16:16:39.654Z"
+    },
+    {
+      "file": "mars_bump.jpg",
+      "name": "Mars — relief",
+      "credit": "threex.planets (MIT)",
+      "bytes": 54328,
+      "source": "https://cdn.jsdelivr.net/gh/jeromeetienne/threex.planets@master/images/marsbump1k.jpg",
+      "fetched": "2026-12-11T16:16:16.416Z"
+    },
+    {
+      "file": "mars.jpg",
+      "name": "Mars",
+      "credit": "Solar System Scope (CC-BY 4.0)",
+      "bytes": 502256,
+      "source": "https://www.solarsystemscope.com/textures/download/8k_mars.jpg",
+      "fetched": "2026-12-11T16:16:16.292Z"
+    },
+    {
+      "file": "mercury.jpg",
+      "name": "Mercury",
+      "credit": "Solar System Scope (CC-BY 4.0)",
+      "bytes": 842752,
+      "source": "https://www.solarsystemscope.com/textures/download/2k_mercury.jpg",
+      "fetched": "2026-12-11T16:15:47.427Z"
+    },
+    {
+      "file": "moon_bump.jpg",
+      "name": "The Moon — relief",
+      "credit": "threex.planets (MIT)",
+      "bytes": 250040,
+      "source": "https://cdn.jsdelivr.net/gh/jeromeetienne/threex.planets@master/images/moonbump1k.jpg",
+      "fetched": "2026-12-11T16:16:57.845Z"
+    },
+    {
+      "file": "moon.jpg",
+      "name": "The Moon",
+      "credit": "Solar System Scope / NASA LRO (CC-BY 4.0)",
+      "bytes": 842973,
+      "source": "https://www.solarsystemscope.com/textures/download/8k_moon.jpg",
+      "fetched": "2026-12-11T16:16:57.664Z"
+    },
+    {
+      "file": "neptune.jpg",
+      "name": "Neptune",
+      "credit": "Solar System Scope (CC-BY 4.0)",
+      "bytes": 172410,
+      "source": "https://www.solarsystemscope.com/textures/download/2k_neptune.jpg",
+      "fetched": "2026-12-11T16:16:25.231Z"
+    },
+    {
+      "file": "pluto.jpg",
+      "name": "Pluto — global mosaic (New Horizons)",
+      "credit": "NASA / JHUAPL / SwRI (public domain)",
+      "bytes": 333611,
+      "source": "https://upload.wikimedia.org/wikipedia/commons/3/30/Pluto-map-sept-16-2015.jpg",
+      "fetched": "2026-12-11T16:16:28.733Z"
+    },
+    {
+      "file": "saturn_ring.png",
+      "name": "Saturn — ring system (alpha)",
+      "credit": "Solar System Scope (CC-BY 4.0)",
+      "bytes": 9511,
+      "source": "https://www.solarsystemscope.com/textures/download/8k_saturn_ring_alpha.png",
+      "fetched": "2026-12-11T16:16:24.265Z"
+    },
+    {
+      "file": "saturn.jpg",
+      "name": "Saturn",
+      "credit": "Solar System Scope (CC-BY 4.0)",
+      "bytes": 177834,
+      "source": "https://www.solarsystemscope.com/textures/download/8k_saturn.jpg",
+      "fetched": "2026-12-11T16:16:23.906Z"
+    },
+    {
+      "file": "sgr_a.jpg",
+      "name": "M87* — first black hole image (EHT)",
+      "credit": "Event Horizon Telescope Collaboration (CC-BY 4.0)",
+      "bytes": 44480,
+      "source": "https://upload.wikimedia.org/wikipedia/commons/4/4f/Black_hole_-_Messier_87_crop_max_res.jpg",
+      "fetched": "2026-12-11T16:17:09.015Z"
+    },
+    {
+      "file": "stars_milkyway.jpg",
+      "name": "Milky Way panorama",
+      "credit": "Solar System Scope / ESO (CC-BY 4.0)",
+      "bytes": 493680,
+      "source": "https://www.solarsystemscope.com/textures/download/8k_stars_milky_way.jpg",
+      "fetched": "2026-12-11T16:17:05.876Z"
+    },
+    {
+      "file": "stars.jpg",
+      "name": "Star field",
+      "credit": "Solar System Scope (CC-BY 4.0)",
+      "bytes": 226829,
+      "source": "https://www.solarsystemscope.com/textures/download/2k_stars.jpg",
+      "fetched": "2026-12-11T16:17:06.225Z"
+    },
+    {
+      "file": "sun.jpg",
+      "name": "Sun (photosphere)",
+      "credit": "Solar System Scope (CC-BY 4.0)",
+      "bytes": 891770,
+      "source": "https://www.solarsystemscope.com/textures/download/2k_sun.jpg",
+      "fetched": "2026-12-11T16:15:21.900Z"
+    },
+    {
+      "file": "titan.jpg",
+      "name": "Titan — surface map (Cassini)",
+      "credit": "NASA / JPL / USGS (public domain)",
+      "bytes": 357335,
+      "source": "https://upload.wikimedia.org/wikipedia/commons/7/7b/2009_Map_of_Titan_cylindrical_projection.jpg",
+      "fetched": "2026-12-11T16:16:59.662Z"
+    },
+    {
+      "file": "uranus.jpg",
+      "name": "Uranus",
+      "credit": "Solar System Scope (CC-BY 4.0)",
+      "bytes": 96292,
+      "source": "https://www.solarsystemscope.com/textures/download/2k_uranus.jpg",
+      "fetched": "2026-12-11T16:16:24.620Z"
+    },
+    {
+      "file": "venus_atmosphere.jpg",
+      "name": "Venus — cloud deck",
+      "credit": "Solar System Scope (CC-BY 4.0)",
+      "bytes": 257076,
+      "source": "https://www.solarsystemscope.com/textures/download/2k_venus_atmosphere.jpg",
+      "fetched": "2026-12-11T16:16:05.155Z"
+    },
+    {
+      "file": "venus_surface.jpg",
+      "name": "Venus — surface",
+      "credit": "Solar System Scope (CC-BY 4.0)",
+      "bytes": 626272,
+      "source": "https://www.solarsystemscope.com/textures/download/8k_venus_surface.jpg",
+      "fetched": "2026-12-11T16:16:01.967Z"
+    },
+    {
+      "file": "vesta.jpg",
+      "name": "Vesta — global map (Dawn)",
+      "credit": "NASA / JPL-Caltech / USGS (public domain)",
+      "bytes": 182053,
+      "source": "https://upload.wikimedia.org/wikipedia/commons/6/6c/Vesta_map_for_GeoHack.png",
+      "fetched": "2026-12-11T16:16:33.650Z"
+    }
+  ],
+  "failed": []
+}

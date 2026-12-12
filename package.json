@@ -5,12 +5,26 @@
   "type": "module",
   "scripts": {
     "build": "node scripts/build.mjs",
-    "dev": "npm run build && node scripts/serve.mjs",
-    "test": "node --test tests/data.test.mjs",
+    "build:dev": "node scripts/build.mjs --dev",
+    "dev": "node scripts/build.mjs --dev && node scripts/serve.mjs",
+    "serve": "node scripts/serve.mjs",
+    "icons": "node scripts/make-icons.mjs",
+    "textures": "node scripts/fetch-textures.mjs",
+    "test": "node --test tests/data.test.mjs tests/build.test.mjs",
     "test:browser": "playwright test",
-    "check": "node --check src/app.mjs && node --check src/universe.mjs && node --check src/data.mjs"
+    "check": "node scripts/check.mjs main && node scripts/check.mjs explore",
+    "verify": "npm run build && npm test && npm run check"
   },
-  "engines": { "node": ">=20" },
-  "dependencies": { "three": "0.170.0" },
-  "devDependencies": { "@playwright/test": "1.51.1" }
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "three": "0.170.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.51.1",
+    "esbuild": "^0.28.2",
+    "jsdom": "^31.2.0"
+  },
+  "description": "An interactive atlas of the Solar System and beyond — real imagery, real orbital mechanics."
 }

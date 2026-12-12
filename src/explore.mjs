@@ -1,284 +1,332 @@
-import { planets, chapters, articles, scrollProgress } from './data.mjs';
-import { getPerseveranceLatest, getNEOToday, getVoyagerTelemetry, getAPOD, getNASAImage } from './api.mjs';
+/**
+ * Free-flight mode — explore.html
+ *
+ * A full Solar System in one scene: all eight planets, the dwarf planets, the
+ * major moons and three nearby stars, laid out from real orbital elements for
+ * today's date. Everything is pickable; the camera tweens between targets.
+ */
+import { bodies, byGroup, bodyList } from './data.mjs';
+import { Stage } from './engine/stage.mjs';
+import { Flight } from './engine/flight.mjs';
 
-const $ = (selector) => document.querySelector(selector);
-const preference = matchMedia('(prefers-reduced-motion: reduce)');
-let motion = !preference.matches;
-let selectedPlanet = 'earth';
-let currentChapter = -1;
-let scene;
-let framePending = false;
-let audio;
-let audioOn = false;
-let audioBusy = false;
-const status = $('#render-status');
-let oscillators = [];
-let masterGain;
-let rumbleOsc;
-let rumbleGain;
+const $ = (selector, root = document) => root.querySelector(selector);
+const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 
-function applyAudioTheme(index) {
-  if (!audio || !audioOn) return;
-  const now = audio.currentTime;
-  const themes = [
-    { f: [55, 82.41, 110.12], r: 0 },       // 0 origin
-    { f: [65.41, 98.00, 130.81], r: 0 },    // 1 departure
-    { f: [73.42, 110.00, 146.83], r: 0 },   // 2 worlds
-    { f: [110, 164.81, 220.00], r: 0 },     // 3 nebula
-    { f: [41.20, 61.74, 82.41], r: 0.8 },   // 4 darkness
-    { f: [82.41, 123.47, 164.81], r: 0 },   // 5 galaxies
-    { f: [98.00, 146.83, 196.00], r: 0 },   // 6 missions
-    { f: [55, 82.41, 110.12], r: 0 }        // 7 beyond
+const state = {
+  focus: 'system',
+  compressed: true,
+  orbits: true,
+  labels: true,
+  spin: true,
+  filter: '',
+};
+
+/* Which groups appear in the targeting computer, in order. */
+const PICKER_GROUPS = [
+  { id: 'star', label: 'Star' },
+  { id: 'planet', label: 'Planets' },
+  { id: 'dwarf', label: 'Dwarf planets' },
+  { id: 'moon', label: 'Moons' },
+  { id: 'exotic', label: 'Other stars' },
+];
+
+let stage;
+let flight;
+let labelNodes = new Map();
+
+/* ══════════════════════════════════════════════════════════════════════════════
+   Boot
+   ══════════════════════════════════════════════════════════════════════════════ */
+
+async function init() {
+  const canvas = $('#flight');
+  try {
+    stage = new Stage(canvas, { onFailure: fail });
+    stage.setQuality($('#quality').value);
+    stage.renderer.setClearColor(0x03050a, 1);
+    stage.gradePass.uniforms.uVignette.value = 1.15;
+    stage.bloom.strength = 0.85;
+  } catch (error) {
+    console.error(error);
+    fail();
+    return;
+  }
+
+  flight = new Flight(stage);
+  // The flight rig owns the camera; it tells us what got picked, and we never
+  // call back into focus() for that path (that would loop).
+  flight.onSelect = (id) => selectTarget(id, { fromFlight: true });
+  flight.onHover = (id) => {
+    for (const [key, node] of labelNodes) node.classList.toggle('hover', key === id);
+  };
+  await flight.build();
+  flight.animateIn();
+  stage.start();
+
+  buildPicker();
+  selectTarget('system', { fromFlight: true });
+  wireUI();
+
+  // Frame loop lives on the stage; we just piggyback for DOM updates.
+  stage.onFrame((time, delta) => {
+    stage.pointer = { x: 0, y: 0 };
+    flight.update(time, delta);
+    paintLabels();
+    paintHud();
+  });
+
+  $('#render-status').textContent = 'Ready. Drag to orbit, scroll to zoom, click a world.';
+  setTimeout(() => $('#render-status').classList.add('done'), 5200);
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) stage.stop();
+    else stage.start();
+  });
+}
+
+function fail() {
+  document.body.classList.add('no-webgl');
+  $('#render-status').textContent = 'WebGL is unavailable here — try a different browser or enable hardware acceleration.';
+}
+
+/* ══════════════════════════════════════════════════════════════════════════════
+   Targeting computer
+   ══════════════════════════════════════════════════════════════════════════════ */
+
+function buildPicker() {
+  const host = $('#picker-body');
+  host.innerHTML = PICKER_GROUPS.map((group) => {
+    const items = byGroup(group.id);
+    if (!items.length) return '';
+    return `
+      <div class="picker-group" data-group="${group.id}">
+        <p>${group.label}<small>${items.length}</small></p>
+        ${items.map((body) => `
+          <button type="button" data-target="${body.id}" aria-pressed="false">
+            <span class="swatch" style="background:linear-gradient(140deg, ${body.palette[0]}, ${body.palette[2]})"></span>
+            ${body.name}
+          </button>`).join('')}
+      </div>`;
+  }).join('');
+
+  host.addEventListener('click', (event) => {
+    const button = event.target.closest('button[data-target]');
+    if (!button) return;
+    selectTarget(button.dataset.target);
+  });
+
+  $('#picker-filter').addEventListener('input', (event) => {
+    state.filter = event.target.value.trim().toLowerCase();
+    for (const group of $$('.picker-group', host)) {
+      let visible = 0;
+      for (const button of $$('button[data-target]', group)) {
+        const match = button.textContent.toLowerCase().includes(state.filter);
+        button.hidden = !match;
+        if (match) visible++;
+      }
+      group.hidden = visible === 0;
+    }
+  });
+
+  $('#picker-toggle').addEventListener('click', (event) => {
+    const panel = event.currentTarget.closest('.panel');
+    const collapsed = panel.dataset.collapsed === 'true';
+    panel.dataset.collapsed = String(!collapsed);
+    event.currentTarget.textContent = collapsed ? '−' : '+';
+    event.currentTarget.setAttribute('aria-expanded', String(collapsed));
+  });
+}
+
+/* ══════════════════════════════════════════════════════════════════════════════
+   Selection
+   ══════════════════════════════════════════════════════════════════════════════ */
+
+const ORDER = [
+  'system', 'sun',
+  'mercury', 'venus', 'earth', 'moon', 'mars',
+  'ceres', 'vesta',
+  'jupiter', 'io', 'europa', 'ganymede', 'callisto',
+  'saturn', 'titan', 'enceladus',
+  'uranus', 'neptune',
+  'pluto', 'eris', 'haumea', 'makemake',
+  'proxima', 'sirius', 'betelgeuse',
+];
+
+function selectTarget(id, { fromFlight = false } = {}) {
+  if (!bodies[id] && id !== 'system') return;
+  state.focus = id;
+
+  $$('#picker-body button[data-target]').forEach((button) => {
+    button.setAttribute('aria-pressed', String(button.dataset.target === id));
+  });
+
+  if (!fromFlight) flight.focus(id);
+
+  const body = bodies[id];
+  if (!body) {
+    $('#target-type').textContent = 'SOL SYSTEM';
+    $('#target-name').textContent = 'The Solar System';
+    $('#target-tagline').textContent = 'Eight planets, five dwarf planets, one star.';
+    $('#target-blurb').textContent =
+      'Distances here are compressed by a power law so Mercury and Neptune fit in the same frame. Radii use a square-root scale. Switch to true distance scale to see how wrong that feels.';
+    $('#target-stats').innerHTML = [
+      ['Star', 'The Sun, 1.989 × 10³⁰ kg'],
+      ['Planets', '8'],
+      ['Dwarf planets', '5 (Pluto, Ceres, Eris, Haumea, Makemake)'],
+      ['Age', '4.568 billion years'],
+      ['Light to Neptune', '4 h 10 m'],
+      ['Nearest star', 'Proxima Centauri, 4.24 ly'],
+    ].map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
+    $('#hud-target').textContent = 'SYSTEM';
+    document.documentElement.style.setProperty('--solar', '#ffb84d');
+    document.documentElement.style.setProperty('--solar-soft', '#ffd79a');
+    return;
+  }
+
+  $('#target-type').textContent = body.type;
+  $('#target-name').textContent = body.name;
+  $('#target-tagline').textContent = body.tagline;
+  $('#target-blurb').textContent = body.blurb;
+
+  const stats = [
+    ['Diameter', body.diameter],
+    ['Mass', body.massLabel],
+    ['Gravity', body.gravityLabel],
+    ['Mean temp', body.tempLabel],
+    ['Day length', body.dayLabel],
+    ['Orbital period', body.yearLabel],
+    ['Known moons', String(body.moonCount)],
+    ['Atmosphere', body.atmosphere],
   ];
-  const t = themes[index] || themes[0];
-  oscillators.forEach((osc, i) => {
-    osc.frequency.setTargetAtTime(t.f[i], now, 2);
-  });
-  rumbleGain.gain.setTargetAtTime(t.r * 0.15, now, 2);
+  $('#target-stats').innerHTML = stats.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
+
+  document.documentElement.style.setProperty('--solar', body.palette[0]);
+  document.documentElement.style.setProperty('--solar-soft', body.palette[1]);
+  $('#hud-target').textContent = body.name.toUpperCase();
 }
 
-function updateMotion() {
-  document.documentElement.classList.toggle('motion-paused', !motion);
-  document.body.classList.toggle('motion-paused', !motion);
-  $('#motion').textContent = motion ? 'Pause motion' : 'Resume motion';
-  $('#motion').setAttribute('aria-pressed', String(!motion));
-  scene?.setMotion(motion);
-}
-$('#motion').addEventListener('click', () => { motion = !motion; updateMotion(); });
-preference.addEventListener('change', (event) => { motion = !event.matches; updateMotion(); });
-updateMotion();
-
-if ('IntersectionObserver' in window) {
-  const reveals = new IntersectionObserver((entries, observer) => {
-    for (const entry of entries) if (entry.isIntersecting) {
-      entry.target.classList.add('visible');
-      observer.unobserve(entry.target);
-    }
-  }, { threshold: 0.08 });
-  document.querySelectorAll('.reveal').forEach((element) => reveals.observe(element));
-  document.documentElement.classList.add('js');
+function step(direction) {
+  const index = ORDER.indexOf(state.focus);
+  const next = ORDER[(index + direction + ORDER.length) % ORDER.length];
+  const button = $(`#picker-body button[data-target="${next}"]`);
+  button?.scrollIntoView({ block: 'nearest' });
+  selectTarget(next);
 }
 
-// Fetch and display NEO data
-async function loadNEO() {
-  try {
-    const neo = await getNEOToday();
-    if (neo && neo.length > 0) {
-      const el = document.createElement('div');
-      el.className = 'neo-counter eyebrow reveal visible';
-      const closest = neo.reduce((prev, curr) => 
-        Number(prev.close_approach_data[0].miss_distance.lunar) < Number(curr.close_approach_data[0].miss_distance.lunar) ? prev : curr
-      );
-      el.innerHTML = `<span class="live-dot"></span> LIVE NASA DATA: <strong>${neo.length}</strong> NEAR-EARTH ASTEROIDS TODAY. CLOSEST: <strong>${Number(closest.close_approach_data[0].miss_distance.lunar).toFixed(1)} LD</strong>`;
-      $('#worlds .copy').appendChild(el);
-    }
-  } catch (e) { console.warn('NEO API fail', e) }
-}
-loadNEO();
-// Setup progressive scroll logic
-function refreshJourney() {
-  framePending = false;
-  const progress = scrollProgress(scrollY, document.documentElement.scrollHeight, innerHeight);
-  $('#progress').style.transform = `scaleX(${progress})`;
-  $('.progress-track').setAttribute('aria-valuenow', String(Math.round(progress * 100)));
-  
-  // Update 3D scene camera position
-  scene?.setScroll(progress, scrollY);
-  
-  // Show HUD data when close to surface (progress > 0.8)
-  const info = document.querySelector('.planet-info');
-  if (info) {
-    if (progress > 0.85) {
-      info.style.opacity = '1';
-      info.style.pointerEvents = 'auto';
+/* ══════════════════════════════════════════════════════════════════════════════
+   HUD + labels
+   ══════════════════════════════════════════════════════════════════════════════ */
+
+let fpsTimer = 0;
+
+function paintHud() {
+  const camera = stage.camera;
+  const target = flight.rig.target;
+  const distance = camera.position.distanceTo(target);
+
+  // Range: displayed in AU-ish terms, scaled so the numbers mean something.
+  const au = (distance / 62) * 4.5;
+  $('#hud-range').textContent = au < 0.01 ? `${(au * 1.496e8).toFixed(0)} km` : `${au.toFixed(2)} AU`;
+
+  const focus = flight.focusId;
+  if (focus !== 'system') {
+    const entry = flight.entries.get(focus);
+    if (entry?.body?.period) {
+      const speed = (2 * Math.PI * entry.body.a * 1.496e8) / (entry.body.period * 365.25 * 86400);
+      $('#hud-speed').textContent = `${speed.toFixed(2)} km/s`;
     } else {
-      info.style.opacity = '0';
-      info.style.pointerEvents = 'none';
+      $('#hud-speed').textContent = '—';
     }
+  } else {
+    $('#hud-speed').textContent = '—';
+  }
+
+  fpsTimer += 1;
+  if (fpsTimer > 20) { fpsTimer = 0; $('#hud-fps').textContent = String(stage.fps); }
+}
+
+function paintLabels() {
+  const layer = $('#label-layer');
+  const labels = flight.projectLabels();
+  const seen = new Set();
+
+  for (const label of labels) {
+    seen.add(label.id);
+    let node = labelNodes.get(label.id);
+    if (!node) {
+      node = document.createElement('span');
+      node.className = 'world-label';
+      node.textContent = label.name;
+      layer.appendChild(node);
+      labelNodes.set(label.id, node);
+    }
+    const visible = state.labels && label.visible;
+    node.classList.toggle('hidden', !visible);
+    if (visible) node.style.transform = `translate(${label.x}px, ${label.y}px) translate(-50%, -140%)`;
+  }
+
+  for (const [id, node] of labelNodes) {
+    if (!seen.has(id)) { node.remove(); labelNodes.delete(id); }
   }
 }
-function queueRefresh() {
-  if (!framePending) { framePending = true; requestAnimationFrame(refreshJourney); }
-}
-addEventListener('scroll', queueRefresh, { passive: true });
-addEventListener('resize', queueRefresh);
-refreshJourney();
 
-for (const button of document.querySelectorAll('[data-planet]')) {
-  button.addEventListener('click', () => {
-    selectedPlanet = button.dataset.planet;
-    const planet = planets[selectedPlanet];
-    for (const key of ['name', 'type', 'description', 'diameter', 'mass', 'gravity', 'temperature', 'atmosphere', 'year', 'distance', 'minerals', 'moons_count']) $('#planet-' + key).textContent = planet[key];
-    document.querySelectorAll('[data-planet]').forEach((item) => item.setAttribute('aria-pressed', String(item === button)));
-    $('#orbit').value = '0';
-    scene?.setRotation(0);
-    // Tell the universe which planet to target for the zoom!
-    scene?.setTargetPlanet(selectedPlanet);
+/* ══════════════════════════════════════════════════════════════════════════════
+   Wiring
+   ══════════════════════════════════════════════════════════════════════════════ */
+
+function wireUI() {
+  $('#quality').addEventListener('change', (event) => stage.setQuality(event.target.value));
+
+  $('#toggle-scale').addEventListener('change', (event) => {
+    state.compressed = !event.target.checked;
+    flight.setCompressed(state.compressed);
+    $('#render-status').textContent = state.compressed
+      ? 'Distances compressed (power law) so all eight planets fit.'
+      : 'True distance scale. Neptune is 30× Earth’s orbit — zoom out to find it.';
+    $('#render-status').classList.remove('done');
+    setTimeout(() => $('#render-status').classList.add('done'), 4200);
   });
-}
 
-window.addEventListener('orbital-auto-zoom', () => {
-  window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
-});
-
-window.addEventListener('orbital-scene-select', (e) => {
-  const clickedKey = e.detail;
-  if (planets[clickedKey]) {
-    selectedPlanet = clickedKey;
-    const planet = planets[selectedPlanet];
-    for (const key of ['name', 'type', 'description', 'diameter', 'mass', 'gravity', 'temperature', 'atmosphere', 'year', 'distance', 'minerals', 'moons_count']) {
-      const el = $('#planet-' + key);
-      if (el) el.textContent = planet[key];
-    }
-    
-    // Update the button active states
-    document.querySelectorAll('[data-planet]').forEach((item) => {
-      item.setAttribute('aria-pressed', String(item.dataset.planet === selectedPlanet));
-    });
-    
-    // Check if it's off-screen in the picker and scroll to it
-    const activeBtn = document.querySelector(`[data-planet="${selectedPlanet}"]`);
-    if (activeBtn) activeBtn.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-  }
-});
-
-$('#orbit').addEventListener('input', (event) => scene?.setRotation(Number(event.target.value) * Math.PI / 180));
-$('#quality').addEventListener('change', (event) => scene?.setQuality(event.target.value));
-
-const plan = $('#flight-plan');
-$('#menu-open').addEventListener('click', () => plan.showModal());
-for (const dialog of document.querySelectorAll('dialog')) {
-  dialog.querySelector('[data-close]').addEventListener('click', () => dialog.close());
-  dialog.addEventListener('click', (event) => {
-    const rect = dialog.getBoundingClientRect();
-    if (event.target === dialog && (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom)) dialog.close();
+  $('#toggle-orbits').addEventListener('change', (event) => {
+    state.orbits = event.target.checked;
+    flight.orbitGroup.visible = state.orbits;
   });
-}
-plan.querySelectorAll('a').forEach((link) => link.addEventListener('click', () => {
-  plan.close();
-  const destination = document.querySelector(link.getAttribute('href'));
-  destination.setAttribute('tabindex', '-1');
-  destination.focus({ preventScroll: true });
-}));
-for (const button of document.querySelectorAll('[data-article]')) {
-  button.addEventListener('click', async () => {
-    const key = button.dataset.article;
-    const article = articles[key];
-    $('#article-title').textContent = article.title;
-    $('#article-tag').textContent = article.tag;
-    $('#article-body').innerHTML = article.body;
-    $('#article-source').href = article.url;
-    $('#article-media').innerHTML = '';
-    $('#article-telemetry').innerHTML = 'Connecting to NASA Deep Space Network...';
-    $('#article').showModal();
 
-    if (window.voyagerLoop) cancelAnimationFrame(window.voyagerLoop);
+  $('#toggle-labels').addEventListener('change', (event) => {
+    state.labels = event.target.checked;
+    if (!state.labels) $$('.world-label').forEach((n) => n.classList.add('hidden'));
+  });
 
-    if (key === 'perseverance') {
-      $('#article-media').innerHTML = `<iframe src="https://eyes.nasa.gov/apps/mars2020/#/home?embed=true" style="width:100%; min-height:350px; border:none; border-radius:4px;"></iframe>`;
-      $('#article-telemetry').innerHTML = `
-        <div><strong>Status</strong> <span>Active on Mars</span></div>
-        <div><strong>Location</strong> <span>Jezero Crater</span></div>
-        <div><strong>Mission</strong> <span>Astrobiology & Samples</span></div>
-      `;
-    } else if (key === 'voyager') {
-      $('#article-media').innerHTML = `<iframe src="https://eyes.nasa.gov/apps/solar-system/#/sc_voyager_1?embed=true" style="width:100%; min-height:350px; border:none; border-radius:4px;"></iframe>`;
-      $('#article-telemetry').innerHTML = `
-        <div><strong>Current Distance</strong> <span id="voyager-dist-km">...</span> km</div>
-        <div><strong>Distance (AU)</strong> <span id="voyager-dist-au">...</span> AU</div>
-        <div><strong>One-Way Light Time</strong> <span id="voyager-light">...</span> hours</div>
-      `;
-      const updateVoyager = () => {
-        if (!$('#article').open) return;
-        const tel = getVoyagerTelemetry();
-        if ($('#voyager-dist-km')) {
-          $('#voyager-dist-km').textContent = tel.distanceKm.toLocaleString(undefined, {minimumFractionDigits: 0, maximumFractionDigits: 0});
-          $('#voyager-dist-au').textContent = tel.distanceAu.toFixed(6);
-          $('#voyager-light').textContent = tel.lightTimeHours.toFixed(4);
-        }
-        window.voyagerLoop = requestAnimationFrame(updateVoyager);
-      };
-      updateVoyager();
-    } else if (key === 'webb') {
-      $('#article-media').innerHTML = `<iframe src="https://eyes.nasa.gov/apps/solar-system/#/sc_webb?embed=true" style="width:100%; min-height:350px; border:none; border-radius:4px;"></iframe>`;
-      $('#article-telemetry').innerHTML = `
-        <div><strong>Orbit</strong> <span>L2 Lagrange Point</span></div>
-        <div><strong>Distance</strong> <span>~1.5 million km</span></div>
-        <div><strong>Primary Mirror</strong> <span>6.5 meters</span></div>
-      `;
-    } else if (key === 'horizon') {
-      const img = await getNASAImage('black hole event horizon');
-      $('#article-media').innerHTML = `<img src="${img || 'https://science.nasa.gov/wp-content/uploads/2023/04/black-hole-1-jpeg.webp'}" alt="Black Hole" />`;
-      $('#article-telemetry').innerHTML = `
-        <div><strong>Mass</strong> <span>4.31 million M☉</span></div>
-        <div><strong>Distance</strong> <span>26,673 light-years</span></div>
-        <div><strong>Event Horizon</strong> <span>~25.4 million km</span></div>
-      `;
-    } else {
-      $('#article-telemetry').innerHTML = '';
+  $('#toggle-spin').addEventListener('change', (event) => {
+    state.spin = event.target.checked;
+    stage.setMotion(state.spin);
+  });
+
+  $('#btn-system').addEventListener('click', () => selectTarget('system'));
+  $('#btn-prev').addEventListener('click', () => step(-1));
+  $('#btn-next').addEventListener('click', () => step(1));
+
+  addEventListener('keydown', (event) => {
+    if (/input|select|textarea/i.test(document.activeElement.tagName)) return;
+    if (event.key === 'ArrowRight') { event.preventDefault(); step(1); }
+    else if (event.key === 'ArrowLeft') { event.preventDefault(); step(-1); }
+    else if (event.key === 'Escape') selectTarget('system');
+    else if (event.key === 'l' || event.key === 'L') {
+      const toggle = $('#toggle-labels');
+      toggle.checked = !toggle.checked;
+      toggle.dispatchEvent(new Event('change'));
     }
   });
+
+  addEventListener('resize', () => {
+    stage.resize();
+    labelNodes.forEach((node) => node.remove());
+    labelNodes = new Map();
+  });
+
+  // Deep link: explore.html#mars
+  const hash = location.hash.slice(1);
+  if (hash && bodies[hash]) selectTarget(hash);
 }
 
-$('#sound').addEventListener('click', async () => {
-  if (audioBusy) return;
-  audioBusy = true;
-  try {
-    if (!audio) {
-      const Audio = window.AudioContext || window.webkitAudioContext;
-      if (!Audio) throw new Error('Web Audio unavailable');
-      audio = new Audio();
-      masterGain = audio.createGain();
-      masterGain.gain.value = 0.025;
-      masterGain.connect(audio.destination);
-      [55, 82.41, 110.12].forEach((frequency) => {
-        const oscillator = audio.createOscillator();
-        oscillator.type = 'sine';
-        oscillator.frequency.value = frequency;
-        oscillator.connect(masterGain);
-        oscillator.start();
-        oscillators.push(oscillator);
-      });
-      rumbleGain = audio.createGain();
-      rumbleGain.gain.value = 0;
-      rumbleGain.connect(audio.destination);
-      rumbleOsc = audio.createOscillator();
-      rumbleOsc.type = 'triangle';
-      rumbleOsc.frequency.value = 30;
-      rumbleOsc.connect(rumbleGain);
-      rumbleOsc.start();
-    }
-    if (audioOn) await audio.suspend(); else { await audio.resume(); applyAudioTheme(currentChapter); }
-    audioOn = !audioOn;
-    $('#sound').setAttribute('aria-pressed', String(audioOn));
-    $('#sound span').textContent = audioOn ? 'on' : 'off';
-  } catch {
-    status.textContent = 'Ambient sound is unavailable in this browser.';
-  } finally { audioBusy = false; }
-});
-document.addEventListener('visibilitychange', () => {
-  if (document.hidden && audioOn) {
-    audioOn = false;
-    $('#sound').setAttribute('aria-pressed', 'false');
-    $('#sound span').textContent = 'off';
-    audio?.suspend().catch(() => {});
-  }
-});
-
-const loadingNotice = setTimeout(() => { status.textContent = '3D is taking longer to load. Every chapter remains available below.'; }, 8000);
-try {
-  const { createUniverse } = await import('./explore-universe.mjs');
-  scene = await createUniverse($('#universe'), () => {
-    document.body.classList.remove('webgl-ready');
-    status.textContent = '3D rendering stopped. Continue in illustrated mode, or reload to retry.';
-  });
-  scene.setMotion(motion);
-  scene.setQuality($('#quality').value);
-  scene.setRotation(Number($('#orbit').value) * Math.PI / 180);
-  scene.setTargetPlanet(selectedPlanet);
-  document.body.classList.add('webgl-ready');
-  status.textContent = '';
-} catch (error) {
-  status.textContent = '3D is unavailable. Explore in illustrated mode, or reload to retry.';
-  console.warn('ORBITAL: using illustrated fallback', error);
-} finally { clearTimeout(loadingNotice); }
+init();

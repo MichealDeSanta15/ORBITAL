@@ -1,38 +1,234 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { planets, chapters, articles, clamp, scrollProgress, seededRandom } from '../src/data.mjs';
+import { existsSync } from 'node:fs';
+import {
+  bodies, bodyList, groups, byGroup, chapters, articles, quiz, cosmicLadder,
+  clamp, scrollProgress, seededRandom, weightOn, lightTime, orbitalPosition,
+} from '../src/data.mjs';
+
+/* ── Utility maths ────────────────────────────────────────────────────────── */
 
 test('progress clamps overscroll and handles documents shorter than viewport', () => {
-  assert.equal(scrollProgress(500, 2000, 1000), .5);
+  assert.equal(scrollProgress(500, 2000, 1000), 0.5);
   assert.equal(scrollProgress(-100, 2000, 1000), 0);
   assert.equal(scrollProgress(3000, 2000, 1000), 1);
   assert.equal(scrollProgress(1, 1000, 1000), 0);
   assert.equal(scrollProgress(1, 100, 1000), 0);
   assert.equal(clamp(10, 2, 7), 7);
+  assert.equal(clamp(-4), 0);
+  assert.equal(clamp(4), 1);
 });
-test('procedural random values are deterministic and normalized', () => {
-  const a = seededRandom(77), b = seededRandom(77);
-  for (let i = 0; i < 10000; i++) { const value = a(); assert.equal(value, b()); assert.ok(value >= 0 && value < 1); }
+
+test('procedural random values are deterministic and normalised', () => {
+  const a = seededRandom(77);
+  const b = seededRandom(77);
+  for (let i = 0; i < 10000; i++) {
+    const value = a();
+    assert.equal(value, b());
+    assert.ok(value >= 0 && value < 1);
+  }
   assert.notEqual(seededRandom(77)(), seededRandom(78)());
 });
-test('all destinations have complete content and valid palette colors', () => {
-  assert.equal(Object.keys(planets).length, 4);
-  for (const planet of Object.values(planets)) {
-    for (const key of ['name', 'type', 'description', 'diameter', 'year', 'distance']) assert.ok(planet[key]?.length);
-    assert.equal(planet.colors.length, 3);
-    planet.colors.forEach((color) => assert.match(color, /^#[a-f0-9]{6}$/i));
+
+test('light time formats seconds, minutes, hours and days', () => {
+  assert.match(lightTime(149_597_870.7), /^8\.\d min$/);         // Earth → Sun
+  assert.match(lightTime(384_400), /^1\.3 s$/);            // Earth → Moon
+  assert.match(lightTime(4.5e9), /h/);                     // Neptune
+  assert.doesNotThrow(() => lightTime(0));
+});
+
+/* ── Catalogue integrity ──────────────────────────────────────────────────── */
+
+test('every body has the fields the renderer and inspector read', () => {
+  assert.ok(bodyList.length >= 24, `expected ≥24 bodies, got ${bodyList.length}`);
+  const numeric = ['radius', 'gravity', 'temp', 'moonCount', 'day', 'tilt', 'a'];
+  for (const body of bodyList) {
+    for (const key of ['id', 'name', 'type', 'tagline', 'blurb', 'atmosphere', 'mass', 'texture', 'palette', 'facts']) {
+      assert.ok(body[key] !== undefined, `${body.id} missing ${key}`);
+    }
+    for (const key of numeric) {
+      assert.equal(typeof body[key], 'number', `${body.id}.${key} must be numeric`);
+      assert.ok(Number.isFinite(body[key]), `${body.id}.${key} must be finite`);
+    }
+    assert.equal(body.palette.length, 3, `${body.id} palette`);
+    for (const colour of body.palette) assert.match(colour, /^#[0-9a-f]{6}$/i, `${body.id} palette colour`);
+    assert.ok(body.facts.length >= 3, `${body.id} needs at least three facts`);
+    for (const fact of body.facts) {
+      assert.equal(fact.length, 2, `${body.id} fact must be [term, value]`);
+      assert.ok(fact[0] && fact[1], `${body.id} fact content`);
+    }
+    for (const label of ['diameter', 'massLabel', 'gravityLabel', 'tempLabel', 'yearLabel', 'dayLabel']) {
+      assert.ok(body[label]?.length, `${body.id} missing derived label ${label}`);
+    }
   }
 });
-test('chapter links and interactive IDs resolve in HTML', async () => {
+
+test('body ids are unique and the group index is consistent', () => {
+  const ids = bodyList.map((body) => body.id);
+  assert.equal(new Set(ids).size, ids.length, 'duplicate body id');
+  const groupIds = groups.map((group) => group.id);
+  const indexed = groupIds.flatMap((id) => byGroup(id).map((body) => body.id));
+  assert.deepEqual([...indexed].sort(), [...ids].sort(), 'every body belongs to exactly one group');
+  for (const body of bodyList) assert.ok(groupIds.includes(body.group), `${body.id} has unknown group`);
+});
+
+test('physical values are within published ranges', () => {
+  // Spot checks against NASA fact sheets — catches unit mistakes, not typos.
+  assert.equal(bodies.earth.radius, 6371);
+  assert.equal(bodies.moon.radius, 1737.4);
+  assert.ok(Math.abs(bodies.jupiter.radius - 69911) < 1);
+  assert.ok(bodies.sun.radius > 690000 && bodies.sun.radius < 700000);
+  assert.ok(bodies.earth.gravity > 9.7 && bodies.earth.gravity < 9.9);
+  assert.ok(bodies.mars.gravity < bodies.earth.gravity);
+  assert.ok(bodies.jupiter.moonCount > 80, 'Jupiter has >80 confirmed moons');
+  assert.equal(bodies.venus.day < 0, true, 'Venus rotates retrograde');
+  assert.ok(bodies.pluto.a > 30, 'Pluto orbits beyond Neptune');
+});
+
+test('every referenced texture exists on disk and is listed in the manifest', async () => {
+  const manifest = JSON.parse(
+    await readFile(new URL('../assets/textures/manifest.json', import.meta.url), 'utf8'),
+  );
+  const listed = new Set(manifest.textures.map((entry) => entry.file));
+  const referenced = new Set();
+  for (const body of bodyList) {
+    for (const key of ['texture', 'night', 'clouds', 'bump', 'ring']) {
+      if (body[key]) referenced.add(body[key]);
+    }
+  }
+  for (const article of Object.values(articles)) if (article.image) referenced.add(article.image);
+  for (const file of referenced) {
+    assert.ok(listed.has(file), `${file} missing from manifest`);
+    assert.ok(
+      existsSync(new URL(`../assets/textures/${file}`, import.meta.url)),
+      `${file} missing on disk`,
+    );
+  }
+  for (const entry of manifest.textures) {
+    assert.ok(entry.credit?.length, `${entry.file} has no credit`);
+    assert.ok(entry.source?.startsWith('https://'), `${entry.file} has no source URL`);
+  }
+});
+
+/* ── Orbital mechanics ────────────────────────────────────────────────────── */
+
+test('orbital positions are finite, bound and date-dependent', () => {
+  const date = new Date('2026-12-11T00:00:00Z');
+  for (const body of bodyList) {
+    const { x, y, z, r, angle } = orbitalPosition(body, date);
+    for (const value of [x, y, z, r, angle]) assert.ok(Number.isFinite(value), `${body.id} non-finite`);
+    if (!body.a) { assert.equal(r, 0); continue; }
+    const e = body.ecc ?? 0;
+    assert.ok(r >= body.a * (1 - e) - 1e-6, `${body.id} inside perihelion`);
+    assert.ok(r <= body.a * (1 + e) + 1e-6, `${body.id} outside aphelion`);
+  }
+});
+
+test('Earth sits near 1 AU and completes an orbit in a year', () => {
+  const now = new Date('2026-12-11T00:00:00Z');
+  const position = orbitalPosition(bodies.earth, now);
+  assert.ok(Math.abs(position.r - 1) < 0.02, `Earth r=${position.r}`);
+  const next = orbitalPosition(bodies.earth, new Date(now.getTime() + 365.25 * 86400000));
+  let delta = Math.abs(position.angle - next.angle) % (Math.PI * 2);
+  if (delta > Math.PI) delta = Math.PI * 2 - delta;
+  assert.ok(delta < 0.02, `Earth longitude drifted ${delta} rad over one year`);
+});
+
+test('planets are ordered correctly by semi-major axis', () => {
+  const order = ['mercury', 'venus', 'earth', 'mars', 'jupiter', 'saturn', 'uranus', 'neptune'];
+  for (let i = 1; i < order.length; i++) {
+    assert.ok(bodies[order[i]].a > bodies[order[i - 1]].a, `${order[i]} is out of order`);
+  }
+  for (const id of order) assert.equal(bodies[id].group, 'planet');
+});
+
+test('weightOn scales by surface gravity', () => {
+  assert.equal(weightOn('earth', 70), 70);
+  assert.ok(weightOn('moon', 70) < 12);
+  assert.ok(weightOn('jupiter', 70) > 150);
+  assert.equal(weightOn('nonsense', 70), 70, 'unknown ids fall back to Earth weight');
+});
+
+/* ── Content ──────────────────────────────────────────────────────────────── */
+
+test('chapters map one-to-one onto rendered sections', () => {
+  assert.equal(chapters.length, 10);
+  assert.equal(new Set(chapters.map((chapter) => chapter.scene)).size, 10, 'scenes must be unique');
+  for (const chapter of chapters) {
+    for (const key of ['id', 'n', 'label', 'scene', 'title']) assert.ok(chapter[key], key);
+  }
+});
+
+test('the scale ladder is monotonic across ten orders of magnitude', () => {
+  assert.equal(cosmicLadder.length, 10);
+  for (let i = 1; i < cosmicLadder.length; i++) {
+    assert.ok(cosmicLadder[i].size > cosmicLadder[i - 1].size, 'ladder must increase');
+    assert.ok(Math.log10(cosmicLadder[i].size / cosmicLadder[i - 1].size) >= 1,
+      `rung ${i} should be at least a decade larger`);
+  }
+  assert.ok(Math.log10(cosmicLadder.at(-1).size / cosmicLadder[0].size) >= 20);
+});
+
+test('field notes are long enough to read and cite NASA', () => {
+  const keys = Object.keys(articles);
+  assert.ok(keys.length >= 7, `expected ≥7 field notes, got ${keys.length}`);
+  for (const [key, article] of Object.entries(articles)) {
+    assert.ok(article.title?.length, `${key} title`);
+    assert.ok(article.tag?.length, `${key} tag`);
+    assert.ok(article.body.length > 400, `${key} body too short`);
+    assert.equal(article.body.split(/\n\n/).length >= 2, true, `${key} needs paragraphs`);
+    assert.equal(new URL(article.url).hostname, 'science.nasa.gov', `${key} must cite NASA`);
+  }
+});
+
+test('the quiz is answerable and explains every answer', () => {
+  assert.equal(quiz.length, 10);
+  for (const [i, item] of quiz.entries()) {
+    assert.ok(item.q?.length, `question ${i} prompt`);
+    assert.ok(item.a.length >= 3, `question ${i} needs ≥3 options`);
+    assert.equal(new Set(item.a).size, item.a.length, `question ${i} has duplicate options`);
+    assert.ok(Number.isInteger(item.correct), `question ${i} correct index`);
+    assert.ok(item.correct >= 0 && item.correct < item.a.length, `question ${i} index out of range`);
+    assert.ok(item.why.length > 40, `question ${i} needs an explanation`);
+  }
+});
+
+/* ── Markup contracts ─────────────────────────────────────────────────────── */
+
+test('index.html ids are unique and every internal anchor resolves', async () => {
   const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
   const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map((match) => match[1]);
-  assert.equal(new Set(ids).size, ids.length, 'IDs must be unique');
-  for (const [, id] of html.matchAll(/href="#([^"]+)"/g)) assert.ok(ids.includes(id), id);
-  assert.equal([...html.matchAll(/data-scene="/g)].length, chapters.length);
-  for (const [, key] of html.matchAll(/data-article="([^"]+)"/g)) assert.ok(articles[key], key);
-  for (const [, key] of html.matchAll(/data-planet="([^"]+)"/g)) assert.ok(planets[key], key);
+  assert.equal(new Set(ids).size, ids.length, 'duplicate id in index.html');
+  for (const [, target] of html.matchAll(/href="#([^"]+)"/g)) {
+    assert.ok(ids.includes(target), `anchor #${target} has no target`);
+  }
 });
-test('field notes cite NASA pages', () => {
-  for (const article of Object.values(articles)) { assert.ok(article.body.length > 200); assert.equal(new URL(article.url).hostname, 'science.nasa.gov'); }
+
+test('index.html renders one section per chapter with matching scenes', async () => {
+  const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
+  const scenes = [...html.matchAll(/data-scene="([^"]+)"/g)].map((match) => match[1]);
+  assert.deepEqual(scenes, chapters.map((chapter) => chapter.scene));
+  for (const chapter of chapters) {
+    assert.ok(html.includes(`id="${chapter.id}"`), `missing section #${chapter.id}`);
+  }
+});
+
+test('article and destination triggers in the markup resolve to data', async () => {
+  const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
+  for (const [, key] of html.matchAll(/data-article="([^"]+)"/g)) {
+    assert.ok(articles[key], `data-article="${key}" has no article`);
+  }
+  const explore = await readFile(new URL('../explore.html', import.meta.url), 'utf8');
+  for (const [, key] of explore.matchAll(/data-target="([^"]+)"/g)) {
+    assert.ok(bodies[key], `explore.html target "${key}" is not a body`);
+  }
+});
+
+test('explore.html loads only files that exist', async () => {
+  const html = await readFile(new URL('../explore.html', import.meta.url), 'utf8');
+  const local = [...html.matchAll(/(?:href|src)="\.\/([^"]+)"/g)].map((match) => match[1]);
+  for (const file of local) {
+    assert.ok(existsSync(new URL(`../${file}`, import.meta.url)), `explore.html references missing ${file}`);
+  }
 });

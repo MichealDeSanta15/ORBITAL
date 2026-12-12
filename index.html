@@ -1,276 +1,490 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="no-js">
 
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#06080d">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#05070c" />
+  <meta name="color-scheme" content="dark" />
+  <title>ORBITAL — A field guide to the universe</title>
   <meta name="description"
-    content="ORBITAL — an interactive journey from our pale blue dot to the edge of the observable universe.">
-  <title>ORBITAL — Beyond the familiar</title>
-  <link rel="stylesheet" href="./styles.css">
-  <link rel="stylesheet" href="./layout.css">
-  <script type="importmap">
-    {
-      "imports": {
-        "three": "./vendor/three.module.js",
-        "three/addons/": "./vendor/jsm/"
-      }
-    }
-  </script>
-  <script type="module" src="./src/app.mjs"></script>
+    content="ORBITAL is an interactive atlas of the Solar System and beyond: real planetary imagery, a live orrery, gravitational lensing, and the scale of the cosmos — built for the endlessly curious." />
+  <meta name="author" content="ORBITAL" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="ORBITAL — A field guide to the universe" />
+  <meta property="og:description"
+    content="Fly from Earth to the edge of the observable universe. Real textures, real orbital mechanics, a black hole you can look through." />
+  <meta property="og:image" content="./assets/og.jpg" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="icon" href="./assets/favicon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="./assets/favicon.svg" />
+  <link rel="preload" as="image" href="./assets/textures/earth_day.jpg" />
+  <link rel="preload" as="image" href="./assets/textures/earth_clouds.jpg" />
+  <link rel="stylesheet" href="./styles/main.css" />
 </head>
 
 <body>
-  <a class="skip-link" href="#main">Skip to exploration</a>
-  <div class="cosmos" aria-hidden="true">
-    <div class="fallback-world"></div><canvas id="universe"></canvas>
+  <a class="skip" href="#atlas">Skip to content</a>
+
+  <!-- ── Boot sequence ──────────────────────────────────────────────────── -->
+  <div id="boot" class="boot" role="status" aria-live="polite">
+    <div class="boot-inner">
+      <div class="boot-mark" aria-hidden="true">
+        <svg viewBox="0 0 100 100" width="64" height="64">
+          <circle cx="50" cy="50" r="46" fill="none" stroke="currentColor" stroke-width="1" opacity=".28" />
+          <circle cx="50" cy="50" r="28" fill="none" stroke="currentColor" stroke-width="1.4" />
+          <circle cx="50" cy="22" r="4" fill="currentColor" />
+          <ellipse cx="50" cy="50" rx="46" ry="17" fill="none" stroke="currentColor" stroke-width=".8" opacity=".5" transform="rotate(-24 50 50)" />
+        </svg>
+      </div>
+      <p class="boot-eyebrow">ORBITAL / DEEP FIELD CONSOLE</p>
+      <h1 class="boot-title">Calibrating<br />the instrument.</h1>
+      <div class="boot-log" id="boot-log" aria-hidden="true"></div>
+      <div class="boot-bar"><span id="boot-progress"></span></div>
+      <p class="boot-status" id="boot-status">Acquiring star catalogue…</p>
+    </div>
   </div>
-  <div class="grain" aria-hidden="true"></div>
-  <header class="header">
-    <a class="wordmark" href="#home" aria-label="Orbital home"><span class="brand-icon" aria-hidden="true">◉</span>
-      ORBITAL<span class="edition">EXPLORATION PROGRAM / 001</span></a>
-    <div class="header-actions"><button id="sound" aria-pressed="false">Sound <span>off</span></button><button
-        id="menu-open" aria-haspopup="dialog">Flight plan <span aria-hidden="true">↗</span></button></div>
+
+  <!-- ── Ambient canvas ─────────────────────────────────────────────────── -->
+  <div class="stage" aria-hidden="true">
+    <canvas id="stage"></canvas>
+    <div class="stage-fallback"></div>
+  </div>
+  <div class="vignette" aria-hidden="true"></div>
+
+  <!-- ── Chrome ─────────────────────────────────────────────────────────── -->
+  <header class="topbar">
+    <a class="brand" href="#origin" aria-label="ORBITAL home">
+      <span class="brand-glyph" aria-hidden="true">◉</span>
+      <span class="brand-text">ORBITAL<em>v2</em></span>
+    </a>
+
+    <nav class="topnav" aria-label="Sections">
+      <a href="#atlas" data-nav="atlas">Atlas</a>
+      <a href="#orrery" data-nav="orrery">Orrery</a>
+      <a href="#horizon" data-nav="horizon">Horizon</a>
+      <a href="#ladder" data-nav="ladder">Scale</a>
+      <a href="#missions" data-nav="missions">Missions</a>
+    </nav>
+
+    <div class="topbar-actions">
+      <button id="search-open" class="pill" aria-haspopup="dialog">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <span>Search</span><kbd>⌘K</kbd>
+      </button>
+      <button id="sound-toggle" class="icon-btn" aria-pressed="false" aria-label="Toggle ambient sound" title="Ambient sound">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 10v4h3l4 3V7L7 10H4z"/><path class="wave" d="M15 9.5a4 4 0 0 1 0 5M17.5 7a7 7 0 0 1 0 10"/></svg>
+      </button>
+      <button id="menu-toggle" class="icon-btn" aria-haspopup="dialog" aria-label="Open menu" title="Menu">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      </button>
+    </div>
   </header>
-  <aside class="chapter-rail" aria-label="Journey chapters">
-    <a href="#home" aria-label="01 Origin" aria-current="location"><span>01</span></a>
-    <a href="#departure" aria-label="02 Departure"><span>02</span></a>
-    <a href="#worlds" aria-label="03 Other worlds"><span>03</span></a>
-    <a href="#nebula" aria-label="04 Stellar nursery"><span>04</span></a>
-    <a href="#darkness" aria-label="05 Event horizon"><span>05</span></a>
-    <a href="#galaxies" aria-label="06 Cosmic ocean"><span>06</span></a>
-    <a href="#missions" aria-label="07 Our messengers"><span>07</span></a>
-    <a href="#beyond" aria-label="08 Beyond"><span>08</span></a>
+
+  <!-- Section rail -->
+  <aside class="rail" aria-label="Chapter navigation">
+    <ol id="rail-list"></ol>
   </aside>
+
   <main id="main">
-    <section id="home" class="chapter hero" data-scene="origin" aria-labelledby="home-title">
-      <div class="hero-top eyebrow reveal"><span class="live-dot"></span> A FIELD GUIDE TO THE EXTRAORDINARY</div>
-      <h1 id="home-title" class="reveal">BEYOND<br>THE <em>FAMILIAR.</em></h1>
-      <div class="hero-bottom reveal">
-        <p>One small planet.<br>An impossibly large universe.<br><span>Let curiosity take you further.</span></p><a
-          class="round-link" href="#departure"><span>Begin the journey</span><b aria-hidden="true">↓</b></a>
-      </div>
-      <div class="coordinate eyebrow">SOL SYSTEM · LOCAL ARM · MILKY WAY</div>
-    </section>
-    <section id="departure" class="chapter" data-scene="departure" aria-labelledby="departure-title">
-      <div class="copy reveal">
-        <p class="eyebrow">01 / LEAVING HOME</p>
-        <h2 id="departure-title">EVERYTHING<br>WE KNOW.<br><em>One blue dot.</em></h2>
-        <p class="body-copy">Every ocean. Every city. Every person you have ever loved. All here, on a world suspended
-          in the dark. From a distance, our differences disappear. Only home remains.</p>
-        <div class="fact-row">
-          <div><strong>4.54<span>bn</span></strong><small>YEARS IN THE MAKING</small></div>
-          <div><strong>149.6<span>M</span></strong><small>KM FROM OUR STAR</small></div>
-        </div><a class="text-link" href="#worlds">Leave the familiar behind <span aria-hidden="true">↗</span></a>
-      </div>
-      <span class="giant-number" aria-hidden="true">01</span>
-    </section>
-    <section id="worlds" class="chapter worlds" data-scene="worlds" aria-labelledby="worlds-title">
-      <div class="copy reveal">
-        <p class="eyebrow">02 / THE PLANETARY ATLAS</p>
-        <h2 id="worlds-title">NOT ALL WORLDS<br>ARE <em>like ours.</em></h2>
-        <p class="body-copy">Choose a destination. Turn it in the light. Discover what makes our celestial neighbours
-          extraordinary.</p>
-        <div class="planet-picker" role="group" aria-label="Choose a planet">
-          <div class="picker-category">STARS</div>
-          <button data-planet="sun" aria-pressed="false">Sun</button>
-          <button data-planet="sirius" aria-pressed="false">Sirius</button>
-          <button data-planet="alpha_centauri" aria-pressed="false">Alpha Centauri</button>
-          
-          <div class="picker-category">PLANETS</div>
-          <button data-planet="mercury" aria-pressed="false">Mercury</button>
-          <button data-planet="venus" aria-pressed="false">Venus</button>
-          <button data-planet="earth" aria-pressed="true">Earth</button>
-          <button data-planet="mars" aria-pressed="false">Mars</button>
-          <button data-planet="jupiter" aria-pressed="false">Jupiter</button>
-          <button data-planet="saturn" aria-pressed="false">Saturn</button>
-          <button data-planet="uranus" aria-pressed="false">Uranus</button>
-          <button data-planet="neptune" aria-pressed="false">Neptune</button>
-          
-          <div class="picker-category">DWARF PLANETS</div>
-          <button data-planet="pluto" aria-pressed="false">Pluto</button>
-          <button data-planet="ceres" aria-pressed="false">Ceres</button>
-          <button data-planet="vesta" aria-pressed="false">Vesta</button>
-          <button data-planet="eris" aria-pressed="false">Eris</button>
-          <button data-planet="haumea" aria-pressed="false">Haumea</button>
-          <button data-planet="makemake" aria-pressed="false">Makemake</button>
-          
-          <div class="picker-category">MOONS</div>
-          <button data-planet="moon" aria-pressed="false">Luna</button>
-          <button data-planet="io" aria-pressed="false">Io</button>
-          <button data-planet="europa" aria-pressed="false">Europa</button>
-          <button data-planet="ganymede" aria-pressed="false">Ganymede</button>
-          <button data-planet="callisto" aria-pressed="false">Callisto</button>
-          <button data-planet="titan" aria-pressed="false">Titan</button>
-          <button data-planet="enceladus" aria-pressed="false">Enceladus</button>
-          
-          <div class="picker-category">EXOPLANETS</div>
-          <button data-planet="proxima_b" aria-pressed="false">Proxima Centauri b</button>
-          <button data-planet="trappist_1e" aria-pressed="false">TRAPPIST-1e</button>
-          <button data-planet="kepler_186f" aria-pressed="false">Kepler-186f</button>
-          <button data-planet="cancri_55_e" aria-pressed="false">55 Cancri e</button>
-          
-          <div class="picker-category">SUPERGIANTS</div>
-          <button data-planet="betelgeuse" aria-pressed="false">Betelgeuse</button>
-          <button data-planet="uy_scuti" aria-pressed="false">UY Scuti</button>
-          <button data-planet="rigel" aria-pressed="false">Rigel</button>
-          
-          <div class="picker-category">GALACTIC CORE</div>
-          <button data-planet="sagittarius_a" aria-pressed="false">Sagittarius A*</button>
-          <button data-planet="milky_way" aria-pressed="false">The Milky Way (Macro View)</button>
+    <!-- ══ 01 ORIGIN ══════════════════════════════════════════════════════ -->
+    <section id="origin" class="chapter hero" data-scene="origin" aria-labelledby="origin-title">
+      <div class="hero-grid">
+        <div class="hero-copy">
+          <p class="eyebrow reveal"><span class="live-dot"></span> A FIELD GUIDE TO THE EXTRAORDINARY</p>
+          <h1 id="origin-title" class="display reveal">BEYOND<br />THE <em>familiar.</em></h1>
+          <p class="lede reveal">One small planet. An impossibly large universe.<br />
+            <span class="dim">Let curiosity take you further.</span>
+          </p>
+          <div class="hero-cta reveal">
+            <a class="btn-primary" href="#atlas"><span>Begin the journey</span><b aria-hidden="true">↓</b></a>
+            <a class="btn-ghost" href="#orrery">See the orrery</a>
+          </div>
         </div>
-        <article class="planet-info" aria-live="polite" aria-atomic="true">
-          <div class="eyebrow" id="planet-type">TERRESTRIAL / 03</div>
-          <h3 id="planet-name">Earth</h3>
-          <p id="planet-description">A living ocean world. The only place in the universe where life is known to
-            exist.</p>
-          <dl>
-            <div>
-              <dt>EQUATORIAL DIAMETER</dt>
-              <dd id="planet-diameter">12,742 km</dd>
-            </div>
-            <div>
-              <dt>MASS</dt>
-              <dd id="planet-mass">5.97 × 10²⁴ kg</dd>
-            </div>
-            <div>
-              <dt>SURFACE GRAVITY</dt>
-              <dd id="planet-gravity">9.807 m/s²</dd>
-            </div>
-            <div>
-              <dt>AVERAGE TEMPERATURE</dt>
-              <dd id="planet-temperature">15°C</dd>
-            </div>
-            <div>
-              <dt>ATMOSPHERE</dt>
-              <dd id="planet-atmosphere">78% Nitrogen, 21% Oxygen, 1% Argon</dd>
-            </div>
-            <div>
-              <dt>ORBITAL PERIOD</dt>
-              <dd id="planet-year">365.25 days</dd>
-            </div>
-            <div>
-              <dt>DISTANCE FROM SUN</dt>
-              <dd id="planet-distance">149.6 million km</dd>
-            </div>
-            <div>
-              <dt>KNOWN MOONS</dt>
-              <dd id="planet-moons_count">1</dd>
-            </div>
-            <div>
-              <dt>MINERALS & RESOURCES</dt>
-              <dd id="planet-minerals">Iron, Oxygen, Silicon, Magnesium</dd>
-            </div>
-          </dl>
-          <div class="orbit-control"><label for="orbit">ORBITAL POSITION</label><input type="range" id="orbit" min="0"
-              max="360" value="0" aria-label="Rotate planet" /></div>
-        </article>
+        <div class="hero-meta reveal">
+          <div class="meta-card">
+            <p class="eyebrow">LIVE TELEMETRY</p>
+            <dl class="meta-list" id="hero-telemetry">
+              <div><dt>Local sidereal time</dt><dd data-tel="lst">—</dd></div>
+              <div><dt>Earth → Sun</dt><dd data-tel="au">—</dd></div>
+              <div><dt>Light to the Sun</dt><dd data-tel="light">—</dd></div>
+            </dl>
+          </div>
+          <p class="coord">SOL SYSTEM · ORION ARM · MILKY WAY</p>
+        </div>
       </div>
-      <div class="scene-caption eyebrow">PROCEDURAL ARTIST’S IMPRESSIONS<br>RELATIVE SIZES & DISTANCES NOT TO SCALE
-      </div>
+      <div class="scroll-hint" aria-hidden="true"><span></span>scroll</div>
     </section>
-    <section id="nebula" class="chapter centered" data-scene="nebula" aria-labelledby="nebula-title">
-      <div class="reveal">
-        <p class="eyebrow">03 / WHERE STARS BEGIN</p>
-        <h2 id="nebula-title">THE UNIVERSE<br>IS STILL <em>becoming.</em></h2>
-        <p class="body-copy">Inside vast clouds of dust and gas, gravity gathers the ingredients of new stars. Over
-          millions of years, darkness gives way to light. Somewhere, right now, another beginning.</p>
-        <div class="outlined-tag">STELLAR NURSERIES / DUST → GRAVITY → LIGHT</div>
-      </div>
-    </section>
-    <section id="darkness" class="chapter" data-scene="darkness" aria-labelledby="darkness-title">
+
+    <!-- ══ 02 DEPARTURE ═══════════════════════════════════════════════════ -->
+    <section id="departure" class="chapter split" data-scene="departure" aria-labelledby="departure-title">
       <div class="copy reveal">
-        <p class="eyebrow">04 / THE POINT OF NO RETURN</p>
-        <h2 id="darkness-title">LIGHT HAS<br>ITS <em>limits.</em></h2>
-        <p class="body-copy">A black hole is not an empty place. It is matter compressed so intensely that beyond its
-          event horizon, not even light can escape. Around it, infalling material can shine with extraordinary
-          brilliance.</p>
-        <div class="horizon-note"><span aria-hidden="true">◎</span>
-          <p>At the boundary of what we can see,<br>our biggest questions begin.</p>
-        </div><button class="text-link" data-article="horizon">Explore the event horizon <span
-            aria-hidden="true">↗</span></button>
+        <p class="eyebrow accent">02 / LEAVING HOME</p>
+        <h2 id="departure-title" class="display md">EVERYTHING<br />WE KNOW.<br /><em>One blue dot.</em></h2>
+        <p class="body">Every ocean. Every city. Every person you have ever loved. All of it, on a world suspended in
+          the dark. From far enough away, the differences vanish and only home remains.</p>
+        <div class="stat-row">
+          <div><strong>4.54<small>bn</small></strong><span>YEARS IN THE MAKING</span></div>
+          <div><strong>149.6<small>M</small></strong><span>KM FROM OUR STAR</span></div>
+          <div><strong>8<small>min</small></strong><span>FOR LIGHT TO ARRIVE</span></div>
+        </div>
+        <a class="link-arrow" href="#atlas">Leave the familiar behind <span aria-hidden="true">↗</span></a>
       </div>
-      <div class="scene-caption eyebrow">ARTISTIC VISUALIZATION / NOT A LENSING SIMULATION</div>
+      <div class="chapter-num" aria-hidden="true">02</div>
     </section>
-    <section id="galaxies" class="chapter centered" data-scene="galaxies" aria-labelledby="galaxies-title">
-      <div class="reveal">
-        <p class="eyebrow">05 / THE COSMIC OCEAN</p>
-        <h2 id="galaxies-title">YOU ARE HERE.<br><em>Somewhere.</em></h2>
-        <p class="body-copy">Our Sun is one of hundreds of billions of stars in the Milky Way. And our galaxy is just
-          one among an immense population scattered across the observable universe.</p>
-        <div class="cosmic-stat">13.8 <span>BILLION YEARS</span></div>
-        <p class="eyebrow">THE APPROXIMATE AGE OF THE UNIVERSE</p>
+
+    <!-- ══ 03 ATLAS ═══════════════════════════════════════════════════════ -->
+    <section id="atlas" class="chapter atlas" data-scene="atlas" aria-labelledby="atlas-title">
+      <div class="atlas-head reveal">
+        <div>
+          <p class="eyebrow accent">03 / THE PLANETARY ATLAS</p>
+          <h2 id="atlas-title" class="display md">NOT ALL WORLDS<br />ARE <em>like ours.</em></h2>
+        </div>
+        <p class="body">Twenty-four worlds, each rendered from real spacecraft imagery. Pick one to spin it, weigh yourself
+          on it, and read what makes it extraordinary.</p>
+      </div>
+
+      <div class="atlas-layout">
+        <!-- Group pickers -->
+        <div class="atlas-index" role="group" aria-label="Choose a world">
+          <div id="atlas-groups"></div>
+        </div>
+
+        <!-- Inspector -->
+        <article class="inspector" aria-live="polite">
+          <div class="inspector-head">
+            <div>
+              <p class="eyebrow" id="body-type">TERRESTRIAL PLANET · 03</p>
+              <h3 id="body-name">Earth</h3>
+            </div>
+            <p class="inspector-tag" id="body-tagline">The only known inhabited world.</p>
+          </div>
+
+          <p class="inspector-blurb" id="body-blurb"></p>
+
+          <div class="inspector-stats" id="body-stats"></div>
+
+          <div class="inspector-controls">
+            <div class="slider-row">
+              <label for="orbit-slider">ROTATION</label>
+              <input id="orbit-slider" type="range" min="0" max="360" value="14" aria-label="Rotate the world" />
+              <output id="orbit-output">14°</output>
+            </div>
+            <div class="toggle-row">
+              <button class="chip" id="atlas-autospin" aria-pressed="true">Auto-spin</button>
+              <button class="chip" id="atlas-compare" aria-pressed="false">Compare size</button>
+            </div>
+          </div>
+
+          <div class="inspector-extra" id="body-extra"></div>
+
+          <dl class="data-grid" id="body-data"></dl>
+        </article>
+
+        <aside class="atlas-side">
+          <div class="side-card">
+            <p class="eyebrow">YOU, ELSEWHERE</p>
+            <label class="weight-input">Your mass on Earth
+              <input id="weight-input" type="number" min="1" max="400" value="70" inputmode="numeric" />
+              kg
+            </label>
+            <p class="weight-out"><span id="weight-value">68.6</span><small>kg on <b id="weight-body">Mars</b></small></p>
+          </div>
+          <div class="side-card">
+            <p class="eyebrow">NEXT PASS</p>
+            <p class="side-note" id="atlas-nearby">Nearest world in the atlas: <b>the Moon</b>, 384,400 km away.</p>
+          </div>
+          <div class="side-card muted">
+            <p class="eyebrow">ON SCALE</p>
+            <p class="side-note">Sizes are drawn to true relative radius. Distances are not — they would not fit on any
+              screen.</p>
+          </div>
+        </aside>
       </div>
     </section>
+
+    <!-- ══ 04 ORRERY ══════════════════════════════════════════════════════ -->
+    <section id="orrery" class="chapter orrery" data-scene="orrery" aria-labelledby="orrery-title">
+      <div class="orrery-head reveal">
+        <p class="eyebrow accent">04 / THE MACHINERY OF HEAVEN</p>
+        <h2 id="orrery-title" class="display md">WHERE EVERYTHING<br />IS <em>right now.</em></h2>
+        <p class="body">Positions are computed from Keplerian orbital elements for today’s date — not animated from
+          nothing. Change the date or the speed and the system responds.</p>
+      </div>
+
+      <div class="orrery-panel">
+        <div class="orrery-controls">
+          <div class="control-group">
+            <label for="orrery-date">DATE</label>
+            <input id="orrery-date" type="date" />
+            <button id="orrery-today" class="chip small">Today</button>
+          </div>
+          <div class="control-group">
+            <label for="orrery-speed">TIME WARP</label>
+            <input id="orrery-speed" type="range" min="0" max="7" step="1" value="2" aria-describedby="speed-out" />
+            <output id="speed-out">1 day / s</output>
+          </div>
+          <div class="control-group toggles">
+            <label class="chip-toggle"><input type="checkbox" id="toggle-orbits" checked /><span>Orbits</span></label>
+            <label class="chip-toggle"><input type="checkbox" id="toggle-labels" checked /><span>Labels</span></label>
+            <label class="chip-toggle"><input type="checkbox" id="toggle-belts" checked /><span>Belts</span></label>
+            <label class="chip-toggle"><input type="checkbox" id="toggle-log" checked /><span>Log scale</span></label>
+          </div>
+          <div class="control-group">
+            <button id="orrery-reset" class="chip small">Reset view</button>
+          </div>
+        </div>
+
+        <div class="orrery-readout">
+          <p class="eyebrow">FOCUS</p>
+          <h3 id="orrery-focus">Earth</h3>
+          <dl class="orrery-facts">
+            <div><dt>Distance from Sun</dt><dd id="orrery-dist">1.000 AU</dd></div>
+            <div><dt>Orbital speed</dt><dd id="orrery-speed-now">—</dd></div>
+            <div><dt>Next perihelion</dt><dd id="orrery-perihelion">—</dd></div>
+            <div><dt>Light from the Sun</dt><dd id="orrery-light">—</dd></div>
+          </dl>
+          <p class="hint">Drag to orbit · scroll to zoom · click a world</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ══ 05 STELLAR NURSERY ═════════════════════════════════════════════ -->
+    <section id="nursery" class="chapter centered" data-scene="nebula" aria-labelledby="nursery-title">
+      <div class="center-copy">
+        <p class="eyebrow accent reveal">05 / WHERE STARS BEGIN</p>
+        <h2 id="nursery-title" class="display lg reveal">THE UNIVERSE<br />IS STILL <em>becoming.</em></h2>
+        <p class="body center reveal">Inside vast clouds of dust and gas, gravity gathers the ingredients of new stars.
+          Over millions of years, darkness gives way to light. Somewhere, right now, another beginning.</p>
+        <div class="pilloutline reveal">STELLAR NURSERIES · DUST → GRAVITY → LIGHT</div>
+        <button class="btn-ghost reveal" data-article="nebula">Read the field note</button>
+      </div>
+    </section>
+
+    <!-- ══ 06 EVENT HORIZON ═══════════════════════════════════════════════ -->
+    <section id="horizon" class="chapter split horizon" data-scene="horizon" aria-labelledby="horizon-title">
+      <div class="copy reveal">
+        <p class="eyebrow accent">06 / THE POINT OF NO RETURN</p>
+        <h2 id="horizon-title" class="display md">LIGHT HAS<br />ITS <em>limits.</em></h2>
+        <p class="body">A black hole is not an empty place. It is matter compressed so intensely that beyond its event
+          horizon, not even light escapes. Around it, infalling matter can shine with extraordinary brilliance — and
+          gravity bends that light into a ring.</p>
+        <div class="horizon-note">
+          <span aria-hidden="true">◎</span>
+          <p>At the boundary of what we can see,<br />our biggest questions begin.</p>
+        </div>
+        <button class="link-arrow" data-article="horizon">Explore the event horizon <span aria-hidden="true">↗</span></button>
+      </div>
+      <div class="horizon-readout reveal">
+        <p class="eyebrow">SAGITTARIUS A* · THE MILKY WAY'S CORE</p>
+        <dl>
+          <div><dt>Mass</dt><dd>4.31 × 10⁶ M☉</dd></div>
+          <div><dt>Distance</dt><dd>26,673 ly</dd></div>
+          <div><dt>Shadow diameter</dt><dd>~50 μas</dd></div>
+          <div><dt>Imaged by</dt><dd>EHT, 2022</dd></div>
+        </dl>
+      </div>
+    </section>
+
+    <!-- ══ 07 COSMIC OCEAN ════════════════════════════════════════════════ -->
+    <section id="ocean" class="chapter centered" data-scene="galaxies" aria-labelledby="ocean-title">
+      <div class="center-copy">
+        <p class="eyebrow accent reveal">07 / THE COSMIC OCEAN</p>
+        <h2 id="ocean-title" class="display lg reveal">YOU ARE HERE.<br /><em>Somewhere.</em></h2>
+        <p class="body center reveal">Our Sun is one of hundreds of billions of stars in the Milky Way. And our galaxy is
+          just one among an immense population scattered across the observable universe.</p>
+        <div class="big-stat reveal">13.8<span>BILLION YEARS</span></div>
+        <p class="eyebrow reveal">THE APPROXIMATE AGE OF THE UNIVERSE</p>
+      </div>
+    </section>
+
+    <!-- ══ 08 SCALE LADDER ════════════════════════════════════════════════ -->
+    <section id="ladder" class="chapter ladder" data-scene="ladder" aria-labelledby="ladder-title">
+      <div class="ladder-head reveal">
+        <p class="eyebrow accent">08 / THE SCALE LADDER</p>
+        <h2 id="ladder-title" class="display md">HOW FAR<br />IS <em>far?</em></h2>
+        <p class="body">Ten orders of magnitude, one slider. Every stop is a real measurement.</p>
+      </div>
+      <div class="ladder-body">
+        <div class="ladder-slider-wrap">
+          <input id="ladder-slider" type="range" min="0" max="9" step="1" value="1" aria-label="Cosmic scale" />
+          <ol class="ladder-ticks" id="ladder-ticks"></ol>
+        </div>
+        <div class="ladder-card" id="ladder-card">
+          <p class="eyebrow" id="ladder-scale">10⁷ m</p>
+          <h3 id="ladder-label">Earth</h3>
+          <p class="body" id="ladder-detail">12,742 km across. Every human who ever lived.</p>
+          <div class="ladder-bar"><span id="ladder-bar-fill"></span></div>
+          <p class="hint">A logarithmic ruler: each stop is 10× the one before.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ══ 09 MISSIONS ════════════════════════════════════════════════════ -->
     <section id="missions" class="chapter missions" data-scene="missions" aria-labelledby="missions-title">
-      <div class="reveal">
-        <p class="eyebrow">06 / OUR MESSENGERS INTO THE DARK</p>
-        <h2 id="missions-title">BUILT TO<br><em>go further.</em></h2>
-        <p class="body-copy">We cannot travel everywhere. So we send our questions ahead of us.</p>
+      <div class="missions-head reveal">
+        <p class="eyebrow accent">09 / OUR MESSENGERS INTO THE DARK</p>
+        <h2 id="missions-title" class="display md">BUILT TO<br /><em>go further.</em></h2>
+        <p class="body">We cannot travel everywhere. So we send our questions ahead of us.</p>
       </div>
-      <div class="mission-grid"><button class="mission-card reveal" data-article="voyager"><span class="eyebrow">01 /
-            INTERSTELLAR</span><span class="mission-art voyager" aria-hidden="true">↗</span><span
-            class="mission-title">Voyager 1 <span aria-hidden="true">↗</span></span><span class="mission-description">A
-            message from home, beyond the heliosphere.</span><span class="eyebrow">LAUNCHED 1977</span></button><button
-          class="mission-card reveal" data-article="webb"><span class="eyebrow">02 / INFRARED OBSERVATORY</span><span
-            class="mission-art webb" aria-hidden="true">⬡</span><span class="mission-title">James Webb <span
-              aria-hidden="true">↗</span></span><span class="mission-description">Looking back in time. Seeing the first
-            chapters.</span><span class="eyebrow">LAUNCHED 2021</span></button><button class="mission-card reveal"
-          data-article="perseverance"><span class="eyebrow">03 / MARTIAN EXPLORER</span><span class="mission-art rover"
-            aria-hidden="true">⌁</span><span class="mission-title">Perseverance <span
-              aria-hidden="true">↗</span></span><span class="mission-description">Reading the rocks of an ancient,
-            wetter Mars.</span><span class="eyebrow">LANDED 2021</span></button></div>
+
+      <div class="mission-grid" id="mission-grid"></div>
+
+      <div class="live-panel">
+        <div class="live-card" id="live-apod">
+          <p class="eyebrow">ASTRONOMY PICTURE OF THE DAY</p>
+          <div class="live-media skeleton"></div>
+          <h4 class="live-title">Loading…</h4>
+          <p class="live-desc"></p>
+          <a class="link-arrow small" id="apod-link" target="_blank" rel="noopener noreferrer">View at NASA ↗</a>
+        </div>
+        <div class="live-card" id="live-iss">
+          <p class="eyebrow">INTERNATIONAL SPACE STATION</p>
+          <div class="iss-globe" aria-hidden="true">✦</div>
+          <dl class="live-stats">
+            <div><dt>Altitude</dt><dd data-iss="altitude">—</dd></div>
+            <div><dt>Velocity</dt><dd data-iss="velocity">—</dd></div>
+            <div><dt>Latitude</dt><dd data-iss="latitude">—</dd></div>
+            <div><dt>Longitude</dt><dd data-iss="longitude">—</dd></div>
+          </dl>
+          <p class="hint" id="iss-source">Live from wheretheiss.at</p>
+        </div>
+        <div class="live-card" id="live-neo">
+          <p class="eyebrow">NEAR-EARTH OBJECTS TODAY</p>
+          <p class="live-big" id="neo-count">—</p>
+          <p class="live-desc" id="neo-desc">Checking the JPL close-approach feed…</p>
+          <ul class="neo-list" id="neo-list"></ul>
+        </div>
+      </div>
+
+      <div class="timeline-wrap">
+        <div class="timeline-head">
+          <p class="eyebrow">A TIMELINE OF CURIOUSITY</p>
+          <p class="hint">Drag or scroll horizontally.</p>
+        </div>
+        <ol class="timeline" id="timeline"></ol>
+      </div>
+
+      <div class="quiz-wrap">
+        <div class="quiz-intro">
+          <p class="eyebrow accent">TEST YOUR GUT INSTINCT</p>
+          <h3 class="display sm">Ten questions.<br /><em>No pressure.</em></h3>
+          <p class="body">Every answer comes with an explanation, so you leave knowing more than you arrived with.</p>
+        </div>
+        <div class="quiz" id="quiz"></div>
+      </div>
     </section>
-    <section id="beyond" class="chapter finale centered" data-scene="beyond" aria-labelledby="beyond-title">
-      <div class="reveal">
-        <p class="eyebrow">07 / THIS IS ONLY THE BEGINNING</p>
-        <h2 id="beyond-title">STAY SMALL.<br><em>Dream infinite.</em></h2>
-        <p class="body-copy">The more we discover, the more there is to wonder about.<br>Unleash the spatial engine to fly freely across the cosmos.</p><a
-          class="round-link" href="explore.html"><span>Explore freely</span><b aria-hidden="true">↗</b></a>
+
+    <!-- ══ 10 BEYOND ══════════════════════════════════════════════════════ -->
+    <section id="beyond" class="chapter finale" data-scene="beyond" aria-labelledby="beyond-title">
+      <div class="center-copy">
+        <p class="eyebrow accent reveal">10 / THIS IS ONLY THE BEGINNING</p>
+        <h2 id="beyond-title" class="display lg reveal">STAY SMALL.<br /><em>Dream infinite.</em></h2>
+        <p class="body center reveal">The more we discover, the more there is to wonder about.<br />Unleash the spatial
+          engine and fly freely across the cosmos.</p>
+        <a class="btn-primary reveal" href="explore.html"><span>Enter free flight</span><b aria-hidden="true">↗</b></a>
       </div>
-      <footer><span class="wordmark">ORBITAL</span>
-        <p>An independent experience for the endlessly curious.<br>Procedural cosmic art. Real-world inspiration.</p><a
-          href="https://science.nasa.gov/universe/" target="_blank" rel="noopener noreferrer">Continue with NASA ↗</a>
+
+      <footer class="site-footer">
+        <div class="footer-brand">
+          <span class="brand-glyph" aria-hidden="true">◉</span>
+          <span class="brand-text">ORBITAL</span>
+          <p>An independent experience for the endlessly curious.<br />Real spacecraft imagery. Real orbital mechanics.
+            Real numbers.</p>
+        </div>
+        <nav class="footer-nav" aria-label="Footer">
+          <div>
+            <p class="eyebrow">EXPLORE</p>
+            <a href="#atlas">Planetary atlas</a>
+            <a href="#orrery">The orrery</a>
+            <a href="#ladder">Scale ladder</a>
+            <a href="explore.html">Free flight</a>
+          </div>
+          <div>
+            <p class="eyebrow">LEARN</p>
+            <a href="#" data-article="orrery">Orbital mechanics</a>
+            <a href="#" data-article="horizon">Black holes</a>
+            <a href="#" data-article="nebula">Star formation</a>
+            <a href="#" data-article="scale">Cosmic distance</a>
+          </div>
+          <div>
+            <p class="eyebrow">SOURCES</p>
+            <a href="https://science.nasa.gov/" target="_blank" rel="noopener noreferrer">NASA Science ↗</a>
+            <a href="https://www.solarsystemscope.com/textures/" target="_blank" rel="noopener noreferrer">Solar System Scope ↗</a>
+            <a href="https://planetarymaps.usgs.gov/" target="_blank" rel="noopener noreferrer">USGS Astrogeology ↗</a>
+            <a href="credits.html">Full credits</a>
+          </div>
+        </nav>
       </footer>
     </section>
   </main>
-  <div class="flight-hud"><span id="chapter-label">00 / ORIGIN</span>
-    <div class="progress-track" role="progressbar" aria-label="Journey progress" aria-valuemin="0" aria-valuemax="100"
-      aria-valuenow="0"><span id="progress"></span></div><button id="motion" aria-pressed="false">Pause
-      motion</button><label class="quality-label">DETAIL <select id="quality" aria-label="Rendering quality">
-        <option value="standard">Standard</option>
+
+  <!-- ── Persistent HUD ─────────────────────────────────────────────────── -->
+  <div class="hud" id="hud">
+    <span id="hud-chapter">00 / ORIGIN</span>
+    <div class="hud-track" role="progressbar" aria-label="Journey progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+      <span id="hud-progress"></span>
+    </div>
+    <span class="hud-fps" id="hud-fps" title="Frames per second">—</span>
+    <button id="motion-toggle" class="hud-btn" aria-pressed="false">Pause motion</button>
+    <label class="hud-quality">QUALITY
+      <select id="quality">
         <option value="high">High</option>
-      </select></label>
+        <option value="medium" selected>Medium</option>
+        <option value="low">Low</option>
+      </select>
+    </label>
   </div>
-  <p id="render-status" role="status">Preparing the universe…</p>
-  <noscript>
-    <p class="no-script">Enable JavaScript for interactive 3D. You can still scroll to explore every chapter.</p>
-  </noscript>
-  <dialog id="flight-plan" aria-labelledby="plan-title">
-    <div class="dialog-top"><span class="eyebrow">YOUR FLIGHT PLAN</span><button data-close
-        aria-label="Close flight plan">Close ×</button></div>
-    <h2 id="plan-title">Choose your<br><em>next frontier.</em></h2>
-    <nav aria-label="Flight plan"><a href="#home">00 <span>Origin</span> ↗</a><a href="#departure">01 <span>Leaving
-          home</span> ↗</a><a href="#worlds">02 <span>Other worlds</span> ↗</a><a href="#nebula">03 <span>Stellar
-          nursery</span> ↗</a><a href="#darkness">04 <span>Event horizon</span> ↗</a><a href="#galaxies">05 <span>Cosmic
-          ocean</span> ↗</a><a href="#missions">06 <span>Our messengers</span> ↗</a><a href="#beyond">07
-        <span>Beyond</span> ↗</a></nav>
+  <p id="render-status" role="status"></p>
+
+  <!-- ── Command palette ────────────────────────────────────────────────── -->
+  <dialog id="palette" class="palette" aria-labelledby="palette-label">
+    <div class="palette-input">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input id="palette-search" type="text" placeholder="Search worlds, chapters, tools…" autocomplete="off" aria-labelledby="palette-label" />
+      <button data-close class="palette-esc">ESC</button>
+    </div>
+    <h2 id="palette-label" class="sr-only">Command palette</h2>
+    <ul id="palette-results" class="palette-results" role="listbox" aria-label="Results"></ul>
+    <p class="palette-foot">↑↓ to move · ↵ to open · ⌘K to toggle</p>
   </dialog>
-  <dialog id="article" aria-labelledby="article-title">
-    <div class="dialog-top"><span class="eyebrow">ORBITAL / FIELD NOTES</span><button data-close
-        aria-label="Close field notes">Close ×</button></div>
-    <div class="article-content">
-      <div id="article-media" class="article-media"></div>
-      <div class="article-text">
-        <p id="article-tag" class="eyebrow"></p>
-        <h2 id="article-title"></h2>
-        <p id="article-body" class="body-copy"></p>
-        <div id="article-telemetry" class="article-telemetry"></div>
-        <a id="article-source" class="text-link" target="_blank" rel="noopener noreferrer">Explore at NASA ↗</a>
-      </div>
+
+  <!-- ── Menu drawer ────────────────────────────────────────────────────── -->
+  <dialog id="menu" class="drawer" aria-labelledby="menu-title">
+    <div class="drawer-top">
+      <span class="eyebrow">FLIGHT PLAN</span>
+      <button data-close class="icon-btn" aria-label="Close menu">✕</button>
+    </div>
+    <h2 id="menu-title" class="display sm">Choose your<br /><em>next frontier.</em></h2>
+    <nav class="drawer-nav" id="drawer-nav" aria-label="Flight plan"></nav>
+    <div class="drawer-foot">
+      <a href="explore.html" class="btn-ghost">Free flight ↗</a>
+      <a href="credits.html" class="link-arrow small">Credits</a>
     </div>
   </dialog>
+
+  <!-- ── Article reader ─────────────────────────────────────────────────── -->
+  <dialog id="article" class="reader" aria-labelledby="article-title">
+    <div class="reader-top">
+      <span class="eyebrow">ORBITAL / FIELD NOTES</span>
+      <button data-close class="icon-btn" aria-label="Close field notes">✕</button>
+    </div>
+    <div class="reader-body">
+      <div class="reader-text">
+        <p class="eyebrow accent" id="article-tag"></p>
+        <h2 id="article-title" class="display sm"></h2>
+        <div id="article-body" class="body prose"></div>
+        <a id="article-source" class="link-arrow small" target="_blank" rel="noopener noreferrer">Read at NASA ↗</a>
+      </div>
+      <figure class="reader-figure" id="article-figure"></figure>
+    </div>
+  </dialog>
+
+  <noscript>
+    <p class="noscript">ORBITAL needs JavaScript for its 3D scenes. Every chapter still reads as plain text below.</p>
+  </noscript>
+
+  <script type="module" src="./src/main.mjs"></script>
 </body>
 
 </html>

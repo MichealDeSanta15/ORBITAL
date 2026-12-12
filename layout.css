@@ -1,3 +1,0 @@
-/* Keep the background canvas above the page background, below all content. */
-body { isolation: isolate; }
-html.motion-paused { scroll-behavior: auto !important; }

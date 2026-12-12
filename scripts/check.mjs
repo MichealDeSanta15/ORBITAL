@@ -1,0 +1,564 @@
+/**
+ * Headless runtime check.
+ *
+ * There is no browser in this environment, and Playwright's browsers are not
+ * installed, so the browser suite cannot catch a typo in a DOM selector before
+ * CI does. This script closes that gap: it runs the real ES modules inside a
+ * minimal DOM/WebGL shim and asserts that boot, scrolling, selection and every
+ * interaction path executes without throwing.
+ *
+ * It is not a visual test — it proves the code runs and the DOM contracts hold.
+ *
+ *   node scripts/check.mjs
+ */
+import { JSDOM } from 'jsdom';
+import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { dirname, resolve } from 'node:path';
+import assert from 'node:assert/strict';
+
+const root = fileURLToPath(new URL('../', import.meta.url));
+
+/* ── A very small WebGL stand-in ──────────────────────────────────────────────
+ * Three.js needs a context object whose methods exist and whose enums are
+ * numbers. We never draw anything, so every call is a no-op that returns a
+ * plausible value.
+ * ──────────────────────────────────────────────────────────────────────────── */
+
+const GL_CONSTANTS = new Proxy({}, {
+  get: (_, key) => {
+    if (key in globalThis.__glCache) return globalThis.__glCache[key];
+    // Deterministic pseudo-enum so Three.js can compare values.
+    const value = Object.keys(globalThis.__glCache).length + 0x1000;
+    globalThis.__glCache[key] = value;
+    return value;
+  },
+});
+globalThis.__glCache = {};
+
+function makeGL() {
+  const gl = {
+    canvas: null,
+    drawingBufferWidth: 1440,
+    drawingBufferHeight: 900,
+    getExtension: () => null,
+    getParameter: (param) => {
+      if (param === GL_CONSTANTS.VERSION) return 'WebGL 2.0 (shim)';
+      if (param === GL_CONSTANTS.SHADING_LANGUAGE_VERSION) return 'WebGL GLSL ES 3.00';
+      if (param === GL_CONSTANTS.VENDOR) return 'shim';
+      if (param === GL_CONSTANTS.RENDERER) return 'shim';
+      if (param === GL_CONSTANTS.MAX_TEXTURE_SIZE) return 8192;
+      if (param === GL_CONSTANTS.MAX_TEXTURE_IMAGE_UNITS) return 16;
+      if (param === GL_CONSTANTS.MAX_VERTEX_TEXTURE_IMAGE_UNITS) return 16;
+      if (param === GL_CONSTANTS.MAX_COMBINED_TEXTURE_IMAGE_UNITS) return 32;
+      if (param === GL_CONSTANTS.MAX_CUBE_MAP_TEXTURE_SIZE) return 8192;
+      if (param === GL_CONSTANTS.MAX_VERTEX_ATTRIBS) return 16;
+      if (param === GL_CONSTANTS.MAX_VERTEX_UNIFORM_VECTORS) return 1024;
+      if (param === GL_CONSTANTS.MAX_FRAGMENT_UNIFORM_VECTORS) return 1024;
+      if (param === GL_CONSTANTS.MAX_VARYING_VECTORS) return 30;
+      if (param === GL_CONSTANTS.MAX_RENDERBUFFER_SIZE) return 8192;
+      if (param === GL_CONSTANTS.MAX_SAMPLES) return 4;
+      if (param === GL_CONSTANTS.MAX_VIEWPORT_DIMS) return new Int32Array([16384, 16384]);
+      if (param === GL_CONSTANTS.SCISSOR_BOX || param === GL_CONSTANTS.VIEWPORT) return new Int32Array([0, 0, 1440, 900]);
+      if (param === GL_CONSTANTS.COLOR_CLEAR_VALUE) return new Float32Array([0, 0, 0, 1]);
+      if (param === GL_CONSTANTS.UNPACK_ALIGNMENT) return 4;
+      if (param === GL_CONSTANTS.FRAMEBUFFER_BINDING) return null;
+      return 0;
+    },
+    getShaderPrecisionFormat: () => ({ precision: 23, rangeMin: 127, rangeMax: 127 }),
+    getContextAttributes: () => ({ alpha: false, antialias: true, depth: true, stencil: false }),
+    getSupportedExtensions: () => ['EXT_color_buffer_float', 'OES_texture_float_linear'],
+    getShaderParameter: () => true,
+    getProgramParameter: (program, param) => {
+      if (param === GL_CONSTANTS.ACTIVE_UNIFORMS) return 0;
+      if (param === GL_CONSTANTS.ACTIVE_ATTRIBUTES) return 0;
+      if (param === GL_CONSTANTS.LINK_STATUS) return true;
+      if (param === GL_CONSTANTS.VALIDATE_STATUS) return true;
+      return true;
+    },
+    getShaderInfoLog: () => '',
+    getProgramInfoLog: () => '',
+    getShaderSource: () => '',
+    createShader: () => ({}),
+    createProgram: () => ({}),
+    createBuffer: () => ({}),
+    createTexture: () => ({}),
+    createFramebuffer: () => ({}),
+    createRenderbuffer: () => ({}),
+    createVertexArray: () => ({}),
+    createQuery: () => ({}),
+    createSampler: () => ({}),
+    isContextLost: () => false,
+    checkFramebufferStatus: () => GL_CONSTANTS.FRAMEBUFFER_COMPLETE ?? 0x8CD5,
+  };
+  // Any other method is a no-op.
+  return new Proxy(gl, {
+    get(target, key) {
+      if (key in target) return target[key];
+      if (typeof key === 'string' && key in GL_CONSTANTS) return GL_CONSTANTS[key];
+      if (/^[A-Z0-9_]+$/.test(key)) return GL_CONSTANTS[key];
+      return () => undefined;
+    },
+    has: () => true,
+  });
+}
+
+/* ── DOM ──────────────────────────────────────────────────────────────────── */
+
+/* ── Which page are we checking? ──────────────────────────────────────────── */
+const mode = process.argv[2] ?? 'main';          // 'main' | 'explore'
+const pageFile = mode === 'explore' ? 'explore.html' : 'index.html';
+const entryFile = mode === 'explore' ? './src/explore.mjs' : './src/main.mjs';
+
+const html = await readFile(resolve(root, pageFile), 'utf8');
+
+const dom = new JSDOM(html, {
+  url: 'http://127.0.0.1:4173/index.html',
+  pretendToBeVisual: true,
+  runScripts: 'outside-only',
+});
+
+const { window } = dom;
+
+// Canvas + WebGL
+const originalGetContext = window.HTMLCanvasElement.prototype.getContext;
+window.HTMLCanvasElement.prototype.getContext = function getContext(type) {
+  if (type === '2d') {
+    return {
+      canvas: this, fillStyle: '', strokeStyle: '', lineWidth: 1, font: '',
+      measureText: () => ({ width: 10 }), getImageData: () => ({ data: new Uint8ClampedArray(4) }),
+      putImageData() {}, drawImage() {}, fillRect() {}, strokeRect() {}, clearRect() {},
+      beginPath() {}, closePath() {}, moveTo() {}, lineTo() {}, arc() {}, fill() {}, stroke() {},
+      save() {}, restore() {}, translate() {}, rotate() {}, scale() {}, setTransform() {},
+      createLinearGradient: () => ({ addColorStop() {} }),
+      createRadialGradient: () => ({ addColorStop() {} }),
+      createPattern: () => null,
+    };
+  }
+  const gl = makeGL();
+  gl.canvas = this;
+  return gl;
+};
+
+Object.defineProperty(window.HTMLCanvasElement.prototype, 'clientWidth', { get: () => 1440, configurable: true });
+Object.defineProperty(window.HTMLCanvasElement.prototype, 'clientHeight', { get: () => 900, configurable: true });
+window.HTMLCanvasElement.prototype.setPointerCapture = () => {};
+window.HTMLCanvasElement.prototype.releasePointerCapture = () => {};
+
+// Layout that JSDOM does not compute
+window.Element.prototype.getBoundingClientRect = function rect() {
+  return { x: 0, y: 0, top: 0, left: 0, right: 1440, bottom: 900, width: 1440, height: 900, toJSON() { return this; } };
+};
+window.HTMLElement.prototype.scrollIntoView = () => {};
+Object.defineProperty(window.HTMLElement.prototype, 'clientWidth', { get: () => 1440, configurable: true });
+Object.defineProperty(window.HTMLElement.prototype, 'clientHeight', { get: () => 900, configurable: true });
+
+// Media queries
+window.matchMedia = (query) => ({
+  matches: false, media: query, onchange: null,
+  addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {},
+  dispatchEvent: () => false,
+});
+
+// Observers
+class ShimObserver {
+  constructor(callback) { this.callback = callback; }
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+  takeRecords() { return []; }
+}
+window.IntersectionObserver = ShimObserver;
+window.ResizeObserver = ShimObserver;
+window.MutationObserver = class {
+  constructor(callback) { this.callback = callback; }
+  observe() {}
+  disconnect() {}
+  takeRecords() { return []; }
+};
+
+// Storage
+const store = new Map();
+Object.defineProperty(window, 'localStorage', {
+  value: {
+    getItem: (key) => (store.has(key) ? store.get(key) : null),
+    setItem: (key, value) => store.set(key, String(value)),
+    removeItem: (key) => store.delete(key),
+    clear: () => store.clear(),
+    get length() { return store.size; },
+    key: (index) => [...store.keys()][index] ?? null,
+  },
+  configurable: true,
+});
+
+// Animation frame: run a bounded number of frames so the render loop settles.
+let frameCallbacks = [];
+let frameTime = 0;
+window.requestAnimationFrame = (callback) => {
+  frameCallbacks.push(callback);
+  return frameCallbacks.length;
+};
+window.cancelAnimationFrame = () => {};
+window.devicePixelRatio = 2;
+
+const advanceFrames = (count) => {
+  for (let i = 0; i < count; i++) {
+    const pending = frameCallbacks;
+    frameCallbacks = [];
+    frameTime += 16;
+    for (const callback of pending) callback(frameTime);
+  }
+};
+
+// Dialog elements: jsdom does not implement showModal/close.
+window.HTMLDialogElement.prototype.showModal = function showModal() {
+  this.setAttribute('open', '');
+};
+window.HTMLDialogElement.prototype.show = function show_() {
+  this.setAttribute('open', '');
+};
+window.HTMLDialogElement.prototype.close = function close() {
+  this.removeAttribute('open');
+};
+
+// Image loading: Three.js's TextureLoader creates a real <img> via
+// createElementNS and waits for its load event. jsdom does not fetch unless a
+// resource loader is installed, so make every image resolve immediately with
+// plausible dimensions — the point of this harness is to exercise the code, not
+// to test the network.
+const imageSrc = Object.getOwnPropertyDescriptor(window.HTMLImageElement.prototype, 'src');
+Object.defineProperty(window.HTMLImageElement.prototype, 'src', {
+  configurable: true,
+  get() { return imageSrc.get.call(this); },
+  set(value) {
+    imageSrc.set.call(this, value);
+    Object.defineProperty(this, 'width', { value: 2048, configurable: true });
+    Object.defineProperty(this, 'height', { value: 1024, configurable: true });
+    Object.defineProperty(this, 'naturalWidth', { value: 2048, configurable: true });
+    Object.defineProperty(this, 'naturalHeight', { value: 1024, configurable: true });
+    setTimeout(() => {
+      this.dispatchEvent(new window.Event('load'));
+      this.onload?.(new window.Event('load'));
+    }, 0);
+  },
+});
+window.HTMLImageElement.prototype.decode = () => Promise.resolve();
+
+// Network: refuse everything except the assets the app ships with, so the
+// offline behaviour is what gets exercised (live APIs must degrade gracefully).
+window.fetch = async (input) => {
+  const url = String(input);
+  throw new Error(`offline (${url})`);
+};
+
+// Expose globals the modules expect
+const globals = [
+  'window', 'document', 'navigator', 'location', 'history', 'HTMLElement', 'Element', 'Node',
+  'Event', 'CustomEvent', 'KeyboardEvent', 'PointerEvent', 'MouseEvent',
+  'requestAnimationFrame', 'cancelAnimationFrame', 'matchMedia', 'localStorage',
+  'IntersectionObserver', 'ResizeObserver', 'MutationObserver', 'getComputedStyle',
+  'devicePixelRatio', 'fetch', 'Image', 'AudioContext', 'WebGL2RenderingContext',
+];
+for (const key of globals) {
+  if (window[key] === undefined) continue;
+  try {
+    globalThis[key] = window[key];
+  } catch {
+    // Some globals (navigator) are read-only in newer Node; define instead.
+    Object.defineProperty(globalThis, key, { value: window[key], configurable: true, writable: true });
+  }
+}
+globalThis.innerWidth = 1440;
+globalThis.innerHeight = 900;
+globalThis.scrollY = 0;
+globalThis.scrollX = 0;
+globalThis.pageYOffset = 0;
+globalThis.pageXOffset = 0;
+Object.defineProperty(window, 'scrollY', { get: () => 0, configurable: true });
+Object.defineProperty(window, 'scrollX', { get: () => 0, configurable: true });
+Object.defineProperty(window, 'pageYOffset', { get: () => 0, configurable: true });
+window.scrollTo = () => {};
+globalThis.scrollTo = window.scrollTo;
+Object.defineProperty(window.document.documentElement, 'scrollHeight', { get: () => 24000, configurable: true });
+Object.defineProperty(window.document.documentElement, 'clientHeight', { get: () => 900, configurable: true });
+globalThis.self = window;
+globalThis.DOMParser = window.DOMParser;
+globalThis.URL.createObjectURL = () => 'blob:shim';
+
+// The app calls bare `addEventListener` (window-scoped in a browser).
+globalThis.addEventListener = window.addEventListener.bind(window);
+globalThis.removeEventListener = window.removeEventListener.bind(window);
+globalThis.dispatchEvent = window.dispatchEvent.bind(window);
+// Use Node's own timers — rebinding jsdom's would recurse into itself.
+globalThis.setTimeout = global.setTimeout;
+globalThis.clearTimeout = global.clearTimeout;
+globalThis.setInterval = global.setInterval;
+globalThis.clearInterval = global.clearInterval;
+globalThis.AudioContext = class {
+  constructor() { this.currentTime = 0; this.destination = {}; this.state = 'running'; }
+  createGain() { return { gain: { value: 0, setTargetAtTime() {} }, connect: (node) => node }; }
+  createOscillator() { return { frequency: { value: 0, setTargetAtTime() {} }, type: '', connect: (node) => node, start() {} }; }
+  createBiquadFilter() { return { frequency: { value: 0 }, Q: { value: 0 }, type: '', connect: (node) => node }; }
+  resume() { return Promise.resolve(); }
+  suspend() { return Promise.resolve(); }
+};
+window.AudioContext = globalThis.AudioContext;
+window.webkitAudioContext = globalThis.AudioContext;
+
+/* ── Fail on anything the page logs as an error ────────────────────────────── */
+
+const problems = [];
+const originalError = console.error;
+console.error = (...args) => {
+  const text = args.map(String).join(' ');
+  // Three.js logs this when a shim lacks a capability; it is not a real failure.
+  if (/THREE\.WebGLRenderer: Context Lost/i.test(text)) return;
+  problems.push(text);
+  originalError(...args);
+};
+window.addEventListener('error', (event) => problems.push(`window error: ${event.message}`));
+window.addEventListener('unhandledrejection', (event) => problems.push(`unhandled rejection: ${event.reason}`));
+
+/* ── Load the app ─────────────────────────────────────────────────────────── */
+
+console.log('Booting the application inside a DOM shim…');
+
+const entry = entryFile;
+await import(resolve(root, entry));
+
+// Boot is async (textures, star catalogue, then a delayed reveal); give the
+// microtask queue and the boot timer room before asserting.
+const settle = (ms) => new Promise((resolvePromise) => setTimeout(resolvePromise, ms));
+await settle(400);
+advanceFrames(30);
+await settle(500);
+advanceFrames(30);
+await settle(300);
+
+const failures = [];
+
+/** Assert a condition, collecting rather than throwing so we report everything. */
+function check(label, condition, detail = '') {
+  if (condition) {
+    console.log(`  ✔ ${label}`);
+  } else {
+    console.log(`  ✘ ${label}${detail ? ` — ${detail}` : ''}`);
+    failures.push(label);
+  }
+}
+
+/* ── Assertions ───────────────────────────────────────────────────────────── */
+
+const document_ = window.document;
+const $ = (selector) => document_.querySelector(selector);
+const $$ = (selector) => [...document_.querySelectorAll(selector)];
+const click = (element) => element.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+const settleAgain = (ms = 80) => new Promise((resolvePromise) => setTimeout(resolvePromise, ms));
+
+if (mode === 'main') {
+  /* ── Story page ──────────────────────────────────────────────────────── */
+
+  const bootEl = document_.querySelector('#boot');
+  check('boot overlay was dismissed',
+    bootEl === null || bootEl.classList.contains('done'));
+
+  check('app marked the document as JS-enabled',
+    document_.documentElement.classList.contains('js'));
+
+  check('chapter rail was populated', $$('#rail-list button').length === 10,
+    `${$$('#rail-list button').length} buttons`);
+
+  check('atlas index lists every body', $$('#atlas-groups button[data-body]').length >= 24,
+    `${$$('#atlas-groups button[data-body]').length} bodies`);
+
+  check('a body is selected by default',
+    $('#atlas-groups button[aria-pressed="true"]') !== null);
+
+  check('inspector shows a real name', ($('#body-name')?.textContent ?? '').length > 2,
+    $('#body-name')?.textContent);
+
+  check('inspector stats were rendered', $$('#body-stats .stat').length === 4);
+  check('data grid was rendered', $$('#body-data div').length >= 5);
+  check('mission cards were built', $$('#mission-grid .mission-card').length >= 6);
+  check('timeline was built', $$('#timeline li').length >= 10);
+  check('quiz was built with ten questions', $$('#quiz .quiz-q').length === 10);
+  check('ladder ticks were built', $$('#ladder-ticks button').length === 10);
+
+  /* Interaction: select a different world */
+  const saturnButton = $$('#atlas-groups button[data-body]').find((button) => button.dataset.body === 'saturn');
+  check('Saturn is present in the atlas index', Boolean(saturnButton));
+  if (saturnButton) {
+    click(saturnButton);
+    check('clicking Saturn updates the inspector',
+      $('#body-name').textContent === 'Saturn', $('#body-name').textContent);
+    check('clicking Saturn updates the pressed state',
+      saturnButton.getAttribute('aria-pressed') === 'true');
+    check('clicking Saturn swaps the accent colour',
+      document_.documentElement.style.getPropertyValue('--solar').length > 0);
+  }
+
+  /* Interaction: weight slider */
+  const weightInput = $('#weight-input');
+  if (weightInput) {
+    weightInput.value = '80';
+    weightInput.dispatchEvent(new window.Event('input', { bubbles: true }));
+    const weight = Number($('#weight-value').textContent);
+    check('weight recalculates when the mass changes', weight > 40 && weight < 200, String(weight));
+  }
+
+  /* Interaction: quiz answering */
+  const firstAnswer = $('#quiz button[data-a="0"]');
+  if (firstAnswer) {
+    click(firstAnswer);
+    check('answering a question reveals the explanation', $('#quiz .quiz-why.show') !== null);
+    check('answering increments the score counter',
+      $('#score-total').textContent === '1', $('#score-total').textContent);
+    check('answering locks the other options',
+      $$('#quiz .quiz-q[data-done] button:disabled').length === 4);
+  }
+
+  /* Interaction: scale ladder */
+  const ladderSlider = $('#ladder-slider');
+  if (ladderSlider) {
+    const before = $('#ladder-label').textContent;
+    ladderSlider.value = '8';
+    ladderSlider.dispatchEvent(new window.Event('input', { bubbles: true }));
+    check('the ladder card follows the slider',
+      $('#ladder-label').textContent !== before && $('#ladder-label').textContent.length > 2,
+      $('#ladder-label').textContent);
+  }
+
+  /* Interaction: command palette */
+  const searchButton = $('#search-open');
+  if (searchButton) {
+    click(searchButton);
+    check('palette opens and lists results', $$('#palette-results li').length > 5,
+      `${$$('#palette-results li').length} results`);
+    check('palette opens as a modal', $('#palette').hasAttribute('open'));
+  }
+
+  /* Interaction: article reader */
+  const articleTrigger = $('[data-article="horizon"]');
+  if (articleTrigger) {
+    click(articleTrigger);
+    check('field note opens with a title',
+      ($('#article-title')?.textContent ?? '').length > 3, $('#article-title')?.textContent);
+    check('field note renders paragraphs', $$('#article-body p').length >= 2);
+  }
+
+  /* Interaction: orrery controls */
+  check('orrery date field defaults to today',
+    /^\d{4}-\d{2}-\d{2}$/.test($('#orrery-date')?.value ?? ''), $('#orrery-date')?.value);
+  check('orrery speed readout has a label',
+    ($('#speed-out')?.textContent ?? '').length > 2, $('#speed-out')?.textContent);
+
+  /* Interaction: audio toggle does not throw */
+  const soundButton = $('#sound-toggle');
+  if (soundButton) {
+    click(soundButton);
+    await settleAgain(60);
+    check('sound toggle runs without throwing', problems.length === 0, problems.join('; '));
+  }
+} else {
+  /* ── Free flight ─────────────────────────────────────────────────────── */
+
+  check('flight canvas exists', Boolean($('#flight')));
+  check('targeting computer lists every world',
+    $$('#picker-body button[data-target]').length >= 20,
+    `${$$('#picker-body button[data-target]').length} targets`);
+  check('the system is selected on load',
+    $('#hud-target')?.textContent === 'SYSTEM', $('#hud-target')?.textContent);
+  check('inspector shows the system by default',
+    ($('#target-name')?.textContent ?? '').length > 3, $('#target-name')?.textContent);
+  check('system stats were rendered', $$('#target-stats > div').length >= 5);
+
+  /* Interaction: focus a world */
+  const marsButton = $$('#picker-body button[data-target]').find((button) => button.dataset.target === 'mars');
+  check('Mars is present in the targeting computer', Boolean(marsButton));
+  if (marsButton) {
+    click(marsButton);
+    advanceFrames(4);
+    check('selecting Mars updates the inspector',
+      $('#target-name').textContent === 'Mars', $('#target-name').textContent);
+    check('selecting Mars updates the HUD',
+      $('#hud-target').textContent === 'MARS', $('#hud-target').textContent);
+    check('selecting Mars marks it pressed',
+      marsButton.getAttribute('aria-pressed') === 'true');
+    check('selecting Mars swaps the accent colour',
+      document_.documentElement.style.getPropertyValue('--solar').length > 0);
+  }
+
+  /* Interaction: filter */
+  const filter = $('#picker-filter');
+  if (filter) {
+    filter.value = 'jup';
+    filter.dispatchEvent(new window.Event('input', { bubbles: true }));
+    const visible = $$('#picker-body button[data-target]').filter((button) => !button.hidden);
+    check('the filter narrows the list', visible.length > 0 && visible.length < 8,
+      `${visible.length} visible`);
+    check('the filter keeps the match', visible.some((button) => button.dataset.target === 'jupiter'));
+  }
+
+  /* Interaction: toggles */
+  const scaleToggle = $('#toggle-scale');
+  if (scaleToggle) {
+    scaleToggle.checked = true;
+    scaleToggle.dispatchEvent(new window.Event('change', { bubbles: true }));
+    check('true-scale toggle reports the change',
+      ($('#render-status')?.textContent ?? '').toLowerCase().includes('true'),
+      $('#render-status')?.textContent);
+    scaleToggle.checked = false;
+    scaleToggle.dispatchEvent(new window.Event('change', { bubbles: true }));
+  }
+
+  check('labels were projected onto the page', $$('.world-label').length > 0,
+    `${$$('.world-label').length} labels`);
+
+  /* Interaction: previous / next */
+  const next = $('#btn-next');
+  if (next) {
+    const before = $('#target-name').textContent;
+    click(next);
+    advanceFrames(4);
+    check('the next button changes target', $('#target-name').textContent !== before,
+      `${before} → ${$('#target-name').textContent}`);
+
+    const prev = $('#btn-prev');
+    if (prev) {
+      click(prev);
+      advanceFrames(4);
+      check('the previous button returns to the original target',
+        $('#target-name').textContent === before,
+        `${$('#target-name').textContent} vs ${before}`);
+    }
+  }
+
+  /* Interaction: quality */
+  const quality = $('#quality');
+  if (quality) {
+    quality.value = 'low';
+    quality.dispatchEvent(new window.Event('change', { bubbles: true }));
+    check('detail selector runs without throwing', problems.length === 0, problems.join('; '));
+  }
+}
+
+advanceFrames(60);
+
+check('no errors were logged during boot and interaction', problems.length === 0, problems.join(' | '));
+
+/* ── Report ───────────────────────────────────────────────────────────────── */
+
+console.log('');
+if (failures.length) {
+  console.log(`${failures.length} check(s) failed:`);
+  for (const failure of failures) console.log(`  · ${failure}`);
+  process.exitCode = 1;
+} else {
+  console.log('All runtime checks passed.');
+}
+
+// The page arms several setInterval timers (telemetry clock, FPS meter, audio
+// theme sync). In a browser that is fine; in this harness it would keep the
+// process alive forever, so exit explicitly once the checks are reported.
+window.close?.();
+process.exit(process.exitCode ?? 0);

@@ -1,93 +1,154 @@
-# space-exploration
+# ORBITAL
 
+**A field guide to the universe.** An interactive atlas of the Solar System and
+beyond — real planetary imagery, real orbital mechanics, and a black hole you can
+look through. Built as a static site: no backend, no tracking, no framework.
 
+<p>
+  <a href="https://michealdesanta15.github.io/space-exploration/">Live site</a> ·
+  <a href="credits.html">Image credits</a> ·
+  <a href="explore.html">Free-flight mode</a>
+</p>
+
+<!-- Screenshot: drop a hero capture at docs/hero.jpg and uncomment.
+![ORBITAL hero](docs/hero.jpg)
+-->
+
+---
+
+## What it is
+
+Two pages share one engine.
+
+**`index.html` — the story.** A ten-chapter scroll narrative that moves a single
+WebGL camera from the Sun outward to the edge of the observable universe:
+
+| # | Chapter | What it does |
+|---|---------|--------------|
+| 01 | Origin | The Sun rendered with a custom convection shader, bloom, and a chromatic corona |
+| 02 | Departure | Earth with independent cloud, night-lights and bump layers |
+| 03 | Atlas | All 25 bodies on a turntable — click any world to inspect it |
+| 04 | Orrery | A live Keplerian orrery; set any date and the planets go where they belong |
+| 05 | Nebula | Volumetric raymarched nebula with dust, ionisation and star nurseries |
+| 06 | Horizon | Gravitational lensing around Sgr A*, post-processed as a screen-space deflection |
+| 07 | Galaxies | A layered spiral-galaxy shader and the distance ladder |
+| 08 | Scale | Ten orders of magnitude, from a human to the observable universe |
+| 09 | Missions | Curated missions plus optional live NASA data |
+| 10 | Beyond | Field notes, a ten-question quiz, and the free-flight hand-off |
+
+**`explore.html` — free flight.** A standalone 3D orrery you can fly through:
+drag to orbit, scroll to zoom, click any world to fly to it. A targeting computer
+lists all 25 bodies with filter and keyboard stepping, plus an inspector showing
+the same data as the story page.
+
+## Features
+
+- **Real orbital mechanics.** Positions come from J2000 mean longitudes and
+  perihelion arguments, not decorative animation — pick a date and Earth lands
+  within 0.02 rad of its true position a year out.
+- **Gravitational lensing.** A screen-space deflection pass around a black hole,
+  including the photon ring and an Einstein ring from the accretion disc.
+- **32 real textures** with per-file provenance and licence, from NASA, USGS,
+  JPL and Solar System Scope. `npm run textures` re-fetches them all.
+- **Hipparcos star catalogue** — 5,044 real stars with parallax-derived
+  distances, baked into a 60 KB module at build time.
+- **Offline-first.** A service worker precaches the shell; every fact, article
+  and quiz lives in the bundle. Live NASA APOD / NEO / ISS feeds are optional
+  enhancements that degrade silently.
+- **Command palette** (`⌘K` / `Ctrl-K`) over every chapter, world and field note.
+- **Weight calculator** using real surface gravities, and a **ten-rung scale
+  ladder** from 1.7 m to 8.8 × 10²⁶ m.
+- **Accessibility as a constraint, not an afterthought:** a skip link, live
+  regions on the boot sequence, focus management in every dialog, `aria-pressed`
+  on all toggles, and a full reduced-motion path. The site reads fine with
+  JavaScript disabled — nothing is hidden behind the canvas.
+- **No WebGL? No problem.** A graceful fallback keeps every chapter, the atlas,
+  the orrery readout and the quiz working as plain DOM.
+
+## Tech
+
+Vanilla ES modules, bundled with **esbuild**. **Three.js 0.170** for rendering.
+No framework, no runtime dependencies beyond Three.
+
+```
+src/
+  data.mjs              bodies, chapters, ladder, articles, quiz, orbital maths
+  data/hipparcos.mjs    generated star catalogue (5,044 stars)
+  engine/
+    stage.mjs           renderer, texture library, shaders, post chain
+    scenes.mjs          the ten narrative scenes + SceneDirector
+    flight.mjs          free-flight layout, picking, camera rig
+  services/live.mjs     APOD / NEO / ISS with cache and graceful failure
+  main.mjs              story page orchestration
+  explore.mjs           free-flight controller
+styles/
+  main.css              design system
+  explore.css           free-flight layer
+scripts/
+  build.mjs             esbuild + hashed names + manifests + service worker
+  check.mjs             jsdom + WebGL-shim runtime harness
+  fetch-textures.mjs    texture pipeline (idempotent, validates magic bytes)
+  make-icons.mjs        SVG → PNG/JPG icons and the OG card
+  serve.mjs             static server for `npm run dev`
+```
+
+The build is ~2 s and emits **12.8 MB total across 60 files**, of which the
+JavaScript is **833 KB raw → 236 KB gzip → 199 KB brotli**. Almost all of the
+remaining weight is public-domain planetary imagery.
 
 ## Getting started
 
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
+Requires Node 20+.
 
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
+```bash
+npm install
 
-## Add your files
-
-* [Create](https://docs.gitlab.com/user/project/repository/web_editor/#create-a-file) or [upload](https://docs.gitlab.com/user/project/repository/web_editor/#upload-a-file) files
-* [Add files using the command line](https://docs.gitlab.com/topics/git/add_files/#add-files-to-a-git-repository) or push an existing Git repository with the following command:
-
-```
-cd existing_repo
-git remote add origin https://gitlab.com/manmohit-group/space-exploration.git
-git branch -M main
-git push -uf origin main
+npm run dev      # build, then serve on http://127.0.0.1:4173
+npm run build    # production build into public/
+npm run serve    # serve an existing build
 ```
 
-## Integrate with your tools
+### Verifying
 
-* [Set up project integrations](https://gitlab.com/manmohit-group/space-exploration/-/settings/integrations)
+```bash
+npm test         # 30 unit tests: data integrity, orbital maths, build output
+npm run check    # boots both pages in jsdom and drives the UI (no browser needed)
+npm run verify   # build + test + check, in the order CI runs them
+```
 
-## Collaborate with your team
+`npm test:browser` runs the Playwright suite in `tests/browser/` against a real
+Chrome with SwiftShader. Those tests need `npx playwright install`, and they are
+the ones CI runs — the jsdom harness is the fast local gate that catches wiring
+bugs before you leave the terminal.
 
-* [Invite team members and collaborators](https://docs.gitlab.com/user/project/members/)
-* [Create a new merge request](https://docs.gitlab.com/user/project/merge_requests/creating_merge_requests/)
-* [Automatically close issues from merge requests](https://docs.gitlab.com/user/project/issues/managing_issues/#closing-issues-automatically)
-* [Enable merge request approvals](https://docs.gitlab.com/user/project/merge_requests/approvals/)
-* [Set auto-merge](https://docs.gitlab.com/user/project/merge_requests/auto_merge/)
+## Data & provenance
 
-## Test and Deploy
+Nothing here is scraped at runtime.
 
-Use the built-in continuous integration in GitLab.
+- **Textures** — NASA / JPL / USGS imagery (public domain) plus Solar System
+  Scope maps (CC-BY 4.0). Each file's origin, credit and licence is recorded in
+  [`assets/textures/manifest.json`](assets/textures/manifest.json) and rendered
+  on the [credits page](credits.html).
+- **Stars** — the Hipparcos catalogue, reduced to RA/Dec/magnitude/parallax for
+  the 5,044 brightest entries.
+- **Physical and orbital data** — NASA Planetary Fact Sheets and the JPL
+  Horizons J2000 elements. Values are rounded for display but the maths uses
+  the full-precision constants.
+- **Live data** — NASA APOD, the JPL CNEOS close-approach feed, and the ISS
+  position API, all fetched client-side with a cache and a silent fallback.
 
-* [Get started with GitLab CI/CD](https://docs.gitlab.com/ci/quick_start/)
-* [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/user/application_security/sast/)
-* [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/topics/autodevops/requirements/)
-* [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/user/clusters/agent/)
-* [Set up protected environments](https://docs.gitlab.com/ci/environments/protected_environments/)
+## Deployment
 
-***
+CI (`.gitlab-ci.yml`) runs `check` → `test` → `build` → browser tests, then
+publishes `public/` to GitLab Pages on the default branch. The build writes to
+`public/` specifically so the Pages job can pick it up unchanged.
 
-# Editing this README
+Because everything is relative-path static output, `public/` also drops straight
+onto GitHub Pages, Netlify, Cloudflare Pages or any bucket — no rewrite rules
+required.
 
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
+## Licence
 
-## Suggestions for a good README
-
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
-
-## Name
-Choose a self-explaining name for your project.
-
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
-
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
-
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
-
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
-
-## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
-
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
-
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
-
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
-
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
-
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
-
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
-
-## License
-For open source projects, say how it is licensed.
-
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+Application code is MIT. Bundled imagery and catalogue data retain their
+upstream licences — see [credits.html](credits.html) and
+`assets/textures/manifest.json`. Three.js is MIT.

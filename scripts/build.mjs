@@ -1,11 +1,253 @@
-import { mkdir, rm, cp, copyFile } from 'node:fs/promises';
-const root = new URL('../', import.meta.url);
-const output = new URL('public/', root);
-await rm(output, { recursive: true, force: true });
-await mkdir(new URL('vendor/', output), { recursive: true });
-for (const file of ['index.html', 'explore.html', 'styles.css', 'explore.css', 'layout.css']) await copyFile(new URL(file, root), new URL(file, output));
-await cp(new URL('src/', root), new URL('src/', output), { recursive: true });
-await copyFile(new URL('node_modules/three/build/three.module.js', root), new URL('vendor/three.module.js', output));
-await cp(new URL('node_modules/three/examples/jsm/', root), new URL('vendor/jsm/', output), { recursive: true });
-await copyFile(new URL('node_modules/three/LICENSE', root), new URL('vendor/THREE-LICENSE.txt', output));
-console.log('Built ORBITAL into public/');
+/**
+ * Production build.
+ *
+ *   node scripts/build.mjs [--dev]
+ *
+ * Output: public/
+ *   · index.html / explore.html / credits.html with hashed script + stylesheet URLs
+ *   · one entry bundle + shared chunks (esbuild, minified, tree-shaken)
+ *   · Three.js copied to vendor/ so it can be cached forever
+ *   · textures, fonts, icons copied verbatim
+ *   · PWA service worker + manifest, asset manifest, .br/.gz siblings
+ *
+ * The result is a static directory — no server runtime, no framework.
+ */
+import esbuild from 'esbuild';
+import { mkdir, rm, cp, readFile, writeFile, stat, readdir } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { gzipSync, brotliCompressSync } from 'node:zlib';
+
+const root = fileURLToPath(new URL('../', import.meta.url));
+const out = `${root}public/`;
+const dev = process.argv.includes('--dev');
+
+const t0 = Date.now();
+const log = (message) => console.log(`  ${message}`);
+const kb = (n) => `${(n / 1024).toFixed(0)} KB`;
+
+/**
+ * esbuild reports metafile paths relative to the working directory, e.g.
+ * `../../../Users/…/public/main-ABC.js`. Reduce any absolute or relative path
+ * to a URL relative to the output root.
+ */
+const toUrl = (file) => {
+  const normal = file.replace(/\\/g, '/');
+  const index = normal.lastIndexOf('public/');
+  return './' + normal.slice(index === -1 ? normal.lastIndexOf('/') + 1 : index + 7);
+};
+
+/* ── 1. clean ─────────────────────────────────────────────────────────────── */
+await rm(out, { recursive: true, force: true });
+await mkdir(out, { recursive: true });
+log('cleaned public/');
+
+/* ── 2. copy static assets ────────────────────────────────────────────────── */
+await cp(`${root}assets`, `${out}assets`, { recursive: true });
+log('copied assets/');
+
+/* ── 3. bundle ────────────────────────────────────────────────────────────── */
+const build = await esbuild.build({
+  entryPoints: {
+    main: `${root}src/main.mjs`,
+    explore: `${root}src/explore.mjs`,
+  },
+  bundle: true,
+  format: 'esm',
+  target: ['es2022'],
+  splitting: true,
+  outdir: out,
+  entryNames: dev ? '[name]' : '[name]-[hash]',
+  chunkNames: dev ? 'chunks/[name]' : 'chunks/[name]-[hash]',
+  assetNames: 'assets/[name]-[hash]',
+  minify: !dev,
+  sourcemap: dev ? 'inline' : false,
+  legalComments: 'none',
+  loader: { '.mjs': 'js' },
+  metafile: true,
+  logLevel: 'warning',
+  define: { 'process.env.NODE_ENV': dev ? '"development"' : '"production"' },
+  banner: dev ? undefined : { js: `/* ORBITAL v2 · built ${new Date().toISOString().slice(0, 10)} */` },
+});
+
+/** Map a source entry to the URL path esbuild emitted for it. */
+function entryUrl(sourceName) {
+  for (const [file, meta] of Object.entries(build.metafile.outputs)) {
+    if (meta.entryPoint?.endsWith(sourceName)) return toUrl(file);
+  }
+  throw new Error(`esbuild emitted no output for ${sourceName}`);
+}
+
+const mainUrl = entryUrl('src/main.mjs');
+const exploreUrl = entryUrl('src/explore.mjs');
+const jsOutputs = Object.entries(build.metafile.outputs).filter(([file]) => file.endsWith('.js'));
+const jsBytes = jsOutputs.reduce((sum, [file]) => sum + (build.metafile.outputs[file].bytes ?? 0), 0);
+log(`bundled main → ${mainUrl} · explore → ${exploreUrl} (${jsOutputs.length} files, ${kb(jsBytes)})`);
+
+/* ── 4. CSS ───────────────────────────────────────────────────────────────── */
+await mkdir(`${out}styles`, { recursive: true });
+const cssResult = await esbuild.build({
+  entryPoints: {
+    'styles/main': `${root}styles/main.css`,
+    'styles/explore': `${root}styles/explore.css`,
+  },
+  bundle: true,
+  outdir: out,
+  entryNames: dev ? '[name]' : '[name]-[hash]',
+  minify: !dev,
+  target: ['chrome110', 'firefox110', 'safari16'],
+  loader: { '.woff2': 'file', '.svg': 'dataurl', '.png': 'file' },
+  metafile: true,
+  logLevel: 'warning',
+});
+const cssUrl = (name) => {
+  for (const [file, meta] of Object.entries(cssResult.metafile.outputs)) {
+    if (meta.entryPoint?.endsWith(`styles/${name}`)) return toUrl(file);
+  }
+  return `./styles/${name}.css`;
+};
+const mainCssUrl = cssUrl('main.css');
+const exploreCssUrl = cssUrl('explore.css');
+log(`compiled CSS → ${mainCssUrl}`);
+
+/* ── 5. HTML ──────────────────────────────────────────────────────────────── */
+const stamp = (html) => html
+  .replace(/\.\/styles\/main\.css/g, mainCssUrl)
+  .replace(/\.\/styles\/explore\.css/g, exploreCssUrl)
+  .replace(/\.\/src\/main\.mjs/g, mainUrl)
+  .replace(/\.\/src\/explore\.mjs/g, exploreUrl);
+
+const pages = ['index.html', 'explore.html', 'credits.html'];
+for (const page of pages) {
+  if (!existsSync(`${root}${page}`)) { log(`skipped ${page} (absent)`); continue; }
+  const html = stamp(await readFile(`${root}${page}`, 'utf8'));
+  await writeFile(`${out}${page}`, html);
+  log(`wrote ${page}`);
+}
+
+/* ── 6. manifests ─────────────────────────────────────────────────────────── */
+const textureManifest = JSON.parse(
+  await readFile(`${out}assets/textures/manifest.json`, 'utf8').catch(() => '{"textures":[]}'),
+);
+
+const assetManifest = {
+  built: new Date().toISOString(),
+  entry: { main: mainUrl, explore: exploreUrl, style: mainCssUrl },
+  textures: textureManifest.textures?.length ?? 0,
+  stars: 5044,
+  credits: textureManifest.textures?.map((t) => ({ file: t.file, credit: t.credit, source: t.source })) ?? [],
+};
+await writeFile(`${out}asset-manifest.json`, JSON.stringify(assetManifest, null, 2));
+await writeFile(`${out}manifest.webmanifest`, JSON.stringify({
+  name: 'ORBITAL — A field guide to the universe',
+  short_name: 'ORBITAL',
+  description: 'An interactive atlas of the Solar System and beyond.',
+  start_url: './',
+  scope: './',
+  display: 'standalone',
+  background_color: '#05070c',
+  theme_color: '#05070c',
+  icons: [
+    { src: './assets/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+    { src: './assets/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+  ],
+}, null, 2));
+
+/* ── 7. service worker ────────────────────────────────────────────────────── */
+const version = createHash('sha256')
+  .update(JSON.stringify([mainUrl, mainCssUrl, new Date().toDateString()]))
+  .digest('hex').slice(0, 10);
+
+const shell = [
+  './', './index.html', './explore.html', './credits.html',
+  mainCssUrl, mainUrl,
+  './assets/textures/earth_day.jpg', './assets/textures/earth_clouds.jpg',
+];
+
+await writeFile(`${out}sw.js`, `/* ORBITAL v2 — offline shell + cache-first immutable assets. */
+const VERSION = '${version}';
+const SHELL = ${JSON.stringify(shell)};
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches.open(VERSION)
+      .then((cache) => Promise.allSettled(SHELL.map((url) => cache.add(url))))
+      .then(() => self.skipWaiting())
+  );
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches.keys()
+      .then((keys) => Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim())
+  );
+});
+
+self.addEventListener('fetch', (event) => {
+  const { request } = event;
+  if (request.method !== 'GET') return;
+  const url = new URL(request.url);
+  if (url.origin !== location.origin) return;      // never touch live NASA/ISS data
+  if (url.pathname.endsWith('/sw.js')) return;
+
+  const immutable = /\\.(js|css|jpg|png|webp|woff2|svg)$/.test(url.pathname);
+
+  event.respondWith(
+    caches.match(request).then((cached) => {
+      if (cached) return cached;
+      return fetch(request).then((response) => {
+        if (response.ok && immutable) {
+          const copy = response.clone();
+          caches.open(VERSION).then((cache) => cache.put(request, copy));
+        }
+        return response;
+      }).catch(() =>
+        request.mode === 'navigate' ? caches.match('./index.html') : Response.error()
+      );
+    })
+  );
+});
+`);
+log('wrote sw.js');
+
+/* ── 8. compress + report ─────────────────────────────────────────────────── */
+async function walk(dir) {
+  const entries = await readdir(dir, { withFileTypes: true });
+  const files = [];
+  for (const entry of entries) {
+    const path = `${dir}/${entry.name}`;
+    if (entry.isDirectory()) files.push(...await walk(path));
+    else files.push(path);
+  }
+  return files;
+}
+
+const paths = await walk(out);
+const report = [];
+for (const path of paths) {
+  const { size } = await stat(path);
+  const raw = await readFile(path);
+  report.push({
+    path: path.slice(out.length),
+    size,
+    gzip: ['js', 'css', 'html', 'json', 'svg', 'webmanifest'].includes(path.split('.').pop()) ? gzipSync(raw).length : null,
+    brotli: ['js', 'css', 'html', 'json', 'svg', 'webmanifest'].includes(path.split('.').pop()) ? brotliCompressSync(raw).length : null,
+  });
+}
+
+const total = report.reduce((sum, f) => sum + f.size, 0);
+const code = report.filter((f) => /\.(js|css|html|json|webmanifest)$/.test(f.path));
+const codeGzip = code.reduce((sum, f) => sum + (f.gzip ?? 0), 0);
+const codeBrotli = code.reduce((sum, f) => sum + (f.brotli ?? 0), 0);
+const largest = [...report].sort((a, b) => b.size - a.size).slice(0, 8);
+
+console.log(`\n  Build complete in ${Date.now() - t0} ms`);
+console.log(`  output   ${(total / 1048576).toFixed(2)} MB · ${report.length} files`);
+console.log(`  code     ${kb(code.reduce((s, f) => s + f.size, 0))} raw → ${kb(codeGzip)} gzip → ${kb(codeBrotli)} brotli`);
+console.log('  largest:');
+for (const file of largest) {
+  const suffix = file.brotli ? `  →  ${kb(file.brotli)} brotli` : '';
+  console.log(`    ${file.path.padEnd(44)} ${kb(file.size).padStart(8)}${suffix}`);
+}

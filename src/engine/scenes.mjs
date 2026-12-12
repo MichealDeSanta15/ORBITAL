@@ -1,0 +1,1009 @@
+/**
+ * Scenes for the scroll narrative.
+ *
+ * Each scene owns its own Three.js content and exposes:
+ *   enter(stage), update(time, delta), exit(), focus(id), setPointer(x, y)
+ *
+ * The director cross-fades between scenes with a short camera dolly + opacity,
+ * so transitions feel like edits rather than switches.
+ */
+import * as THREE from 'three';
+import { bodies, orbitalPosition } from '../data.mjs';
+
+const { clamp } = await import('../data.mjs');
+
+/* ─────────────────────────────── helpers ─────────────────────────────────── */
+
+const easeInOut = (t) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
+const lerp = (a, b, t) => a + (b - a) * t;
+
+function drift(object, time, amount = 0.02, speed = 0.15) {
+  object.position.y += Math.sin(time * speed) * amount * 0.02;
+  object.rotation.z = Math.sin(time * speed * 0.7) * amount * 0.06;
+}
+
+/** Add and return a wrapper group. */
+function layer(parent, name) {
+  const group = new THREE.Group();
+  group.name = name;
+  parent.add(group);
+  return group;
+}
+
+/* ─────────────────────────────── ORIGIN ──────────────────────────────────── */
+
+export class OriginScene {
+  constructor(stage) { this.stage = stage; this.time = 0; }
+
+  async enter() {
+    const { stage } = this;
+    this.root = layer(stage.scene, 'origin');
+    this.starfield = await stage.createStarField({ scale: 700 });
+    this.root.add(this.starfield);
+
+    // Earth, lit from the left so the terminator falls across the copy.
+    const earth = stage.createBody({
+      radius: 2.6,
+      texture: 'earth_day.jpg',
+      nightTexture: 'earth_night.jpg',
+      cloudTexture: 'earth_clouds.jpg',
+      bumpTexture: 'earth_bump.jpg',
+      atmosphere: true,
+      atmosphereColor: '#4b9bff',
+      atmosphereIntensity: 1.05,
+      atmospherePower: 2.2,
+      segments: 128,
+    });
+    earth.position.set(2.1, -0.1, 0);
+    this.root.add(earth);
+    this.earth = earth;
+
+    // A faint ringed planet far behind, for depth.
+    const saturn = stage.createBody({
+      radius: 0.5, texture: 'saturn.jpg', atmosphere: true, atmosphereColor: '#e5cf9f',
+      atmosphereIntensity: 0.4, segments: 64,
+    });
+    const rings = stage.createRings({ inner: 0.72, outer: 1.35, texture: 'saturn_ring.png', opacity: 0.0 });
+    saturn.add(rings);
+    saturn.position.set(-5.5, 2.2, -6);
+    this.root.add(saturn);
+    this.saturn = saturn;
+    this.rings = rings;
+
+    stage.setSunDirection(-1, 0.15, 0.35);
+    stage.camera.position.set(0, 0, 9);
+    stage.camera.lookAt(0, 0, 0);
+    stage.gradePass.uniforms.uVignette.value = 0.95;
+  }
+
+  update(time, delta) {
+    this.time += delta;
+    const { stage } = this;
+    if (this.earth) {
+      this.earth.rotation.y += delta * 0.035;
+      const parts = this.earth.userData.parts;
+      parts.clouds.rotation.y = this.earth.rotation.y * 1.12;
+      // Night lights + atmosphere follow the sun.
+      parts.night.rotation.y = this.earth.rotation.y;
+      parts.halo.material.uniforms.uSunDirection.value.copy(stage.sunDirection);
+      parts.night.material.opacity = 0.9;
+    }
+    // Orbit camera very subtly with the pointer.
+    const px = stage.pointer?.x ?? 0, py = stage.pointer?.y ?? 0;
+    stage.camera.position.x += (px * 0.55 - stage.camera.position.x) * 0.03;
+    stage.camera.position.y += (-py * 0.35 - stage.camera.position.y) * 0.03;
+    stage.camera.lookAt(0.5, 0, 0);
+    if (this.saturn) { this.saturn.rotation.y += delta * 0.05; this.starfield.rotation.y += delta * 0.0006; }
+    if (this.rings) {
+      this.rings.material.uniforms.uPlanetCenter.value.copy(this.saturn.position);
+      this.rings.material.uniforms.uSunDirection.value.copy(stage.sunDirection);
+    }
+  }
+
+  exit() { this.root.visible = false; }
+  dispose() { this.stage.scene.remove(this.root); }
+}
+
+/* ─────────────────────────────── DEPARTURE ───────────────────────────────── */
+
+export class DepartureScene {
+  constructor(stage) { this.stage = stage; }
+
+  async enter() {
+    const { stage } = this;
+    this.root = layer(stage.scene, 'departure');
+    this.starfield = await stage.createStarField({ scale: 700, brightness: 0.8 });
+    this.root.add(this.starfield);
+
+    const earth = stage.createBody({
+      radius: 3.4, texture: 'earth_day.jpg', nightTexture: 'earth_night.jpg',
+      cloudTexture: 'earth_clouds.jpg', bumpTexture: 'earth_bump.jpg',
+      atmosphere: true, atmosphereColor: '#4b9bff', atmosphereIntensity: 1.2, segments: 128,
+    });
+    earth.position.set(2.9, 0, -1);
+    this.root.add(earth);
+    this.earth = earth;
+
+    // The Moon, at roughly true separation scaled to the frame.
+    const moon = stage.createBody({ radius: 0.92, texture: 'moon.jpg', bumpTexture: 'moon_bump.jpg', segments: 64 });
+    moon.position.set(-3.2, 0.9, -2.5);
+    this.root.add(moon);
+    this.moon = moon;
+
+    stage.setSunDirection(-0.9, 0.3, 0.6);
+    stage.camera.position.set(0, 0, 10);
+  }
+
+  update(time, delta) {
+    const { stage } = this;
+    this.earth.rotation.y += delta * 0.03;
+    const parts = this.earth.userData.parts;
+    parts.clouds.rotation.y = this.earth.rotation.y * 1.2;
+    parts.halo.material.uniforms.uSunDirection.value.copy(stage.sunDirection);
+    this.moon.rotation.y += delta * 0.01;
+    this.moon.position.x = -3.2 + Math.sin(time * 0.06) * 0.35;
+    this.moon.position.z = -2.5 + Math.cos(time * 0.06) * 0.3;
+    stage.starfieldRotation = time * 0.0004;
+    this.starfield.rotation.y = time * 0.0006;
+    stage.gradePass.uniforms.uVignette.value = 0.9;
+  }
+
+  exit() { this.root.visible = false; }
+  dispose() { this.stage.scene.remove(this.root); }
+}
+
+/* ─────────────────────────────── ATLAS ───────────────────────────────────── */
+
+export class AtlasScene {
+  constructor(stage) { this.stage = stage; this.current = null; this.rotation = 14 * Math.PI / 180; this.autoSpin = true; }
+
+  async enter() {
+    const { stage } = this;
+    this.root = layer(stage.scene, 'atlas');
+    this.starfield = await stage.createStarField({ scale: 700, brightness: 0.7 });
+    this.root.add(this.starfield);
+    stage.setSunDirection(-0.55, 0.18, 0.82);
+    stage.camera.position.set(0, 0.15, 8.6);
+    stage.focusAt = new THREE.Vector3(0.9, 0, 0);
+    this.root2 = layer(stage.scene, 'atlas-secondary');
+    this.load('earth');
+  }
+
+  load(id) {
+    if (this.current?.id === id) return;
+    if (this.current) {
+      this.root.remove(this.current.group);
+      this.current.group.traverse((o) => { o.geometry?.dispose?.(); });
+    }
+    const body = bodies[id] ?? bodies.earth;
+    const radius = 2.55;
+    const group = this.stage.createBody({
+      radius,
+      texture: body.texture,
+      nightTexture: body.night,
+      cloudTexture: body.clouds,
+      bumpTexture: body.bump,
+      bumpScale: 0.035,
+      atmosphere: Boolean(body.atmosphereColor),
+      atmosphereColor: body.atmosphereColor ?? '#6ba7ff',
+      atmosphereIntensity: body.atmoStrength ? body.atmoStrength * 1.1 : 0.9,
+      segments: 128,
+    });
+    if (body.emissive) {
+      const m = group.userData.parts.material;
+      m.emissiveMap = m.map;
+      m.emissive = new THREE.Color(body.palette[1]);
+      m.emissiveIntensity = 1.35;
+      m.map = null;
+      m.roughness = 1;
+    }
+
+    // Rings (Saturn). Tilt for the planet's true obliquity.
+    if (body.ring) {
+      const scaled = radius * 1.0;
+      const rings = this.stage.createRings({
+        inner: scaled * 1.28, outer: scaled * 2.35, texture: body.ring, opacity: 0.95,
+      });
+      rings.rotation.x = -Math.PI / 2 + 0.06;
+      group.add(rings);
+      group.userData.rings = rings;
+      group.rotation.z = 0.0;
+      group.rotation.x = body.tilt && body.tilt > 60 ? 0.45 : 0.1;
+    }
+    group.position.set(0.9, 0, 0);
+    group.rotation.y = this.rotation;
+
+    // Leave room for the moon neighbours when applicable.
+    const moons = [];
+    if (id === 'earth') {
+      const moonBody = bodies.moon;
+      const m = this.stage.createBody({ radius: radius * 0.2724, texture: moonBody.texture, bumpTexture: moonBody.bump, segments: 64 });
+      group.parent;
+      this.root.add(m);
+      m.userData.orbitRadius = radius * 3.2;
+      moons.push(m);
+    }
+    this.moons = moons;
+    this.root.add(group);
+    this.current = { id, group, radius, tilt: (body.tilt ?? 0) * Math.PI / 180 };
+    this.introT = 0;
+  }
+
+  update(time, delta) {
+    this.introT = Math.min(1, (this.introT ?? 0) + delta * 2.2);
+    const e = easeInOut(this.introT);
+    const { stage } = this;
+    if (this.current) {
+      const { group } = this.current;
+      if (this.autoSpin) group.rotation.y += delta * 0.12;
+      else group.rotation.y = this.rotation;
+      const parts = group.userData.parts;
+      parts.halo.material.uniforms.uSunDirection.value.copy(stage.sunDirection);
+      if (parts.clouds) parts.clouds.rotation.y = group.rotation.y * 1.15;
+      if (parts.night) parts.night.rotation.y = group.rotation.y;
+      if (group.userData.rings) {
+        const rings = group.userData.rings;
+        rings.material.uniforms.uPlanetCenter.value.copy(group.position);
+        rings.material.uniforms.uSunDirection.value.copy(stage.sunDirection);
+        rings.rotation.z += delta * 0.012;
+      }
+      group.scale.setScalar(0.94 + e * 0.06);
+    }
+    for (const m of this.moons ?? []) {
+      const angle = time * 0.18;
+      m.position.set(0.9 + Math.cos(angle) * m.userData.orbitRadius, Math.sin(angle) * 0.28, Math.sin(angle) * m.userData.orbitRadius * 0.42);
+      m.rotation.y = -angle;
+    }
+    const px = stage.pointer?.x ?? 0, py = stage.pointer?.y ?? 0;
+    stage.camera.position.x += (px * 0.55 - stage.camera.position.x) * 0.04;
+    stage.camera.position.y += (-py * 0.3 + 0.15 - stage.camera.position.y) * 0.04;
+    stage.camera.lookAt(0.9, 0, 0);
+    this.starfield.rotation.y = time * 0.0004;
+  }
+
+  exit() { this.root.visible = false; }
+  dispose() { this.stage.scene.remove(this.root); }
+}
+
+/* ─────────────────────────────── NEBULA ──────────────────────────────────── */
+
+/**
+ * A volumetric-looking nebula built from layered additive noise shells rather
+ * than a ray-marched volume: cheaper, and at this viewing distance the layered
+ * parallax reads as depth.
+ */
+export class NebulaScene {
+  constructor(stage) { this.stage = stage; }
+
+  async enter() {
+    const { stage } = this;
+    this.root = layer(stage.scene, 'nebula');
+    this.starfield = await stage.createStarField({ scale: 600, brightness: 0.55 });
+    this.root.add(this.starfield);
+
+    const makeCloudShader = (hue) => new THREE.ShaderMaterial({
+      uniforms: {
+        uTime: { value: 0 }, uHue: { value: new THREE.Color(hue) },
+        uOpacity: { value: 0 }, uSeed: { value: Math.random() * 10 },
+      },
+      vertexShader: /* glsl */`
+        varying vec3 vPos;
+        void main(){ vPos = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }
+      `,
+      fragmentShader: /* glsl */`
+        varying vec3 vPos;
+        uniform float uTime; uniform vec3 uHue; uniform float uOpacity; uniform float uSeed;
+        float hash(vec3 p){ return fract(sin(dot(p, vec3(127.1,311.7,74.7))) * 43758.5453); }
+        float noise(vec3 p){
+          vec3 i = floor(p), f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          float n = mix(mix(mix(hash(i), hash(i+vec3(1,0,0)), f.x), mix(hash(i+vec3(0,1,0)), hash(i+vec3(1,1,0)), f.x), f.y),
+                        mix(mix(hash(i+vec3(0,0,1)), hash(i+vec3(1,0,1)), f.x), mix(hash(i+vec3(0,1,1)), hash(i+vec3(1,1,1)), f.x), f.y), f.z);
+          return n;
+        }
+        float fbm(vec3 p){
+          float v = 0.0, a = 0.5;
+          for(int i=0;i<5;i++){ v += a * noise(p); p *= 2.02; a *= 0.5; }
+          return v;
+        }
+        void main(){
+          vec3 p = normalize(vPos) * 3.2 + uSeed;
+          float n = fbm(p + vec3(0.0, uTime * 0.012, uTime * 0.008));
+          n = smoothstep(0.34, 0.78, n);
+          float n2 = fbm(p * 2.6 - vec3(uTime * 0.02, 0.0, 0.0));
+          float dust = smoothstep(0.55, 0.9, n2);
+          vec3 col = uHue * n * (1.0 - dust * 0.7);
+          col += vec3(1.0, 0.72, 0.5) * pow(n, 4.0) * 0.4;
+          gl_FragColor = vec4(col, n * uOpacity);
+        }
+      `,
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+    });
+
+    this.shells = [];
+    const hues = ['#7b3fb0', '#2f6fa8', '#c2598a', '#3f8fa0'];
+    for (let i = 0; i < 4; i++) {
+      const material = makeCloudShader(hues[i % hues.length]);
+      const mesh = new THREE.Mesh(new THREE.SphereGeometry(7 + i * 2.4, 64, 32), material);
+      mesh.rotation.set(i * 0.7, i * 1.3, i * 0.4);
+      this.root.add(mesh);
+      this.shells.push(mesh);
+    }
+
+    // A proto-star cluster in the core.
+    this.embers = [];
+    const emberMat = new THREE.MeshBasicMaterial({ color: 0xffd9a0 });
+    for (let i = 0; i < 26; i++) {
+      const sphere = new THREE.Mesh(new THREE.SphereGeometry(0.035 + Math.random() * 0.06, 12, 12), emberMat.clone());
+      sphere.material.color.setHSL(0.09 + Math.random() * 0.07, 0.85, 0.75);
+      const r = 1.2 + Math.random() * 3.6;
+      const theta = Math.random() * Math.PI * 2, phi = Math.acos(2 * Math.random() - 1);
+      sphere.position.set(r * Math.sin(phi) * Math.cos(theta), r * Math.cos(phi) * 0.7, r * Math.sin(phi) * Math.sin(theta));
+      sphere.userData.phase = Math.random() * Math.PI * 2;
+      this.root.add(sphere);
+      this.embers.push(sphere);
+    }
+
+    stage.setSunDirection(1, 0, 0);
+    stage.camera.position.set(0, 0, 14);
+    this.introT = 0;
+  }
+
+  update(time, delta) {
+    this.introT = Math.min(1, (this.introT ?? 0) + delta * 0.9);
+    const o = easeInOut(this.introT) * 0.42;
+    for (let i = 0; i < this.shells.length; i++) {
+      this.shells[i].material.uniforms.uTime.value = time;
+      this.shells[i].material.uniforms.uOpacity.value = o * (0.9 - i * 0.12);
+      this.shells[i].rotation.y += delta * (0.008 + i * 0.004);
+    }
+    for (const ember of this.embers) {
+      const s = 0.75 + Math.sin(time * 1.4 + ember.userData.phase) * 0.3;
+      ember.scale.setScalar(s);
+    }
+    this.starfield.rotation.y = time * 0.0005;
+    this.stage.camera.position.z += (14 - this.stage.camera.position.z) * 0.02;
+  }
+
+  exit() { this.root.visible = false; }
+  dispose() { this.stage.scene.remove(this.root); }
+}
+
+/* ─────────────────────────────── HORIZON ─────────────────────────────────── */
+
+/**
+ * The black hole. A pure-black sphere occludes a starfield; a screen-space pass
+ * bends the rendered image around it and draws the Doppler-shifted disk.
+ */
+export class HorizonScene {
+  constructor(stage) { this.stage = stage; }
+
+  async enter() {
+    const { stage } = this;
+    this.root = layer(stage.scene, 'horizon');
+    this.starfield = await stage.createStarField({ scale: 700, brightness: 1.25 });
+    this.root.add(this.starfield);
+
+    const shadow = new THREE.Mesh(
+      new THREE.SphereGeometry(1, 64, 32),
+      new THREE.MeshBasicMaterial({ color: 0x000000 }),
+    );
+    shadow.position.set(1.6, 0, 0);
+    this.root.add(shadow);
+    this.shadow = shadow;
+
+    // An accretion glow that sits behind the lensing pass, so the pass bends it.
+    const glow = new THREE.Mesh(
+      new THREE.TorusGeometry(1.9, 0.55, 24, 160),
+      new THREE.MeshBasicMaterial({ color: 0xff7a3c, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false }),
+    );
+    glow.rotation.x = Math.PI / 2.35;
+    glow.position.copy(shadow.position);
+    this.root.add(glow);
+    this.glow = glow;
+
+    stage.setSunDirection(-1, 0.1, 0.2);
+    stage.camera.position.set(0, 0, 9);
+    stage.focusAt = new THREE.Vector3(1.6, 0, 0);
+    stage.enableLensing({ x: 0.16, y: 0 }, 0.155);
+    this.introT = 0;
+  }
+
+  update(time, delta) {
+    this.introT = Math.min(1, (this.introT ?? 0) + delta * 1.1);
+    const { stage } = this;
+    const lens = stage.lensPass;
+    if (lens) {
+      // Project the shadow centre to NDC so the lens follows the camera.
+      const p = this.shadow.position.clone().project(stage.camera);
+      lens.uniforms.uCenter.value.set(p.x, p.y, 0);
+      const r = 1 / (stage.camera.position.distanceTo(this.shadow.position) * Math.tan(THREE.MathUtils.degToRad(stage.camera.fov / 2)));
+      lens.uniforms.uRadius.value = r * easeInOut(this.introT) * 1.05;
+      lens.uniforms.uAspect.value = stage.camera.aspect;
+    }
+    this.glow.rotation.z += delta * 0.35;
+    this.glow.material.opacity = 0.10 + 0.05 * Math.sin(time * 1.2);
+    this.shadow.rotation.y += delta * 0.1;
+    this.starfield.rotation.y = time * 0.0009;
+  }
+
+  exit() { this.root.visible = false; this.stage.disableLensing(); }
+  dispose() { this.stage.disableLensing(); this.stage.scene.remove(this.root); }
+}
+
+/* ─────────────────────────────── GALAXIES ────────────────────────────────── */
+
+export class GalaxyScene {
+  constructor(stage) { this.stage = stage; }
+
+  async enter() {
+    const { stage } = this;
+    this.root = layer(stage.scene, 'galaxies');
+
+    // Galactic disc: 4 logarithmic spiral arms with dust lanes.
+    const count = 42000;
+    const positions = new Float32Array(count * 3);
+    const colors = new Float32Array(count * 3);
+    const sizes = new Float32Array(count);
+    const color = new THREE.Color();
+    const arms = 4, radiusMax = 11;
+
+    for (let i = 0; i < count; i++) {
+      const r = 0.25 + Math.pow(Math.random(), 0.62) * radiusMax;
+      const arm = i % arms;
+      const spin = r * 0.62;
+      const jitter = (Math.random() - 0.5) * (0.55 + r * 0.13);
+      const angle = arm * (Math.PI * 2 / arms) + spin + jitter;
+      const thickness = Math.max(0.05, 0.62 - r / radiusMax * 0.58) * (0.6 + Math.random() * 0.9);
+      const y = (Math.random() - 0.5) * thickness;
+      // Bulge: denser, redder stars at the centre.
+      let x = Math.cos(angle) * r, z = Math.sin(angle) * r;
+      if (r < 2) { x *= 0.85; z *= 0.85; }
+      positions[i * 3] = x;
+      positions[i * 3 + 1] = y + (r < 2.6 ? (Math.random() - 0.5) * 0.9 : 0);
+      positions[i * 3 + 2] = z;
+
+      const t = r / radiusMax;
+      if (t < 0.18) color.setHSL(0.09, 0.5, 0.86);
+      else if (Math.random() > 0.72) color.setHSL(0.58, 0.35, 0.78);
+      else color.setHSL(0.55 + Math.random() * 0.1, 0.22, 0.7);
+      colors[i * 3] = color.r; colors[i * 3 + 1] = color.g; colors[i * 3 + 2] = color.b;
+      sizes[i] = 0.5 + Math.random() * 1.5;
+    }
+
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geometry.setAttribute('aColor', new THREE.BufferAttribute(colors, 3));
+    geometry.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
+    const material = new THREE.ShaderMaterial({
+      uniforms: { uPixelRatio: { value: stage.pixelRatio }, uOpacity: { value: 0 }, uSize: { value: 1 } },
+      vertexShader: `attribute vec3 aColor; attribute float aSize; varying vec3 vColor; uniform float uPixelRatio; void main(){ vColor = aColor; vec4 mv = modelViewMatrix * vec4(position,1.0); gl_PointSize = clamp(aSize * uPixelRatio * 1.4, 0.6, 8.0); gl_Position = projectionMatrix * mv; }`,
+      fragmentShader: `varying vec3 vColor; uniform float uOpacity; void main(){ vec2 uv = gl_PointCoord - 0.5; float d = length(uv) * 2.0; if(d > 1.0) discard; float g = pow(1.0 - d, 2.5); gl_FragColor = vec4(vColor, g * uOpacity); }`,
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    });
+    this.galaxy = new THREE.Points(geometry, material);
+    this.galaxy.rotation.set(1.05, 0, 0.24);
+    this.root.add(this.galaxy);
+
+    // Core glow sprite.
+    const core = new THREE.Mesh(
+      new THREE.SphereGeometry(0.85, 32, 24),
+      new THREE.MeshBasicMaterial({ color: 0xffe7c2, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false }),
+    );
+    this.root.add(core);
+    this.core = core;
+
+    this.starfield = await stage.createStarField({ scale: 800, brightness: 0.4 });
+    this.root.add(this.starfield);
+    stage.setSunDirection(1, 0, 0);
+    stage.camera.position.set(0, 7.5, 13);
+    stage.focusAt = new THREE.Vector3(0, 0, 0);
+    this.introT = 0;
+  }
+
+  update(time, delta) {
+    this.introT = Math.min(1, (this.introT ?? 0) + delta * 0.8);
+    const o = easeInOut(this.introT);
+    this.galaxy.material.uniforms.uOpacity.value = o * 0.95;
+    this.core.material.opacity = o * 0.5;
+    this.galaxy.rotation.y += delta * 0.012;
+    this.core.rotation.y += delta * 0.01;
+    this.starfield.rotation.y = time * 0.0003;
+
+    const px = this.stage.pointer?.x ?? 0, py = this.stage.pointer?.y ?? 0;
+    const targetY = 7.5 + py * 2.2;
+    const targetX = px * 2.6;
+    this.stage.camera.position.y += (targetY - this.stage.camera.position.y) * 0.03;
+    this.stage.camera.position.x += (targetX - this.stage.camera.position.x) * 0.03;
+    this.stage.camera.lookAt(0, 0, 0);
+  }
+
+  exit() { this.root.visible = false; }
+  dispose() { this.stage.scene.remove(this.root); }
+}
+
+/* ─────────────────────────────── ORRERY ──────────────────────────────────── */
+
+/**
+ * Live Solar System. Positions come from orbital elements for the displayed
+ * date; planetary radii are exaggerated (and scalable), which is disclosed in
+ * the UI.
+ */
+export class OrreryScene {
+  constructor(stage) {
+    this.stage = stage;
+    this.date = new Date();
+    this.speedIndex = 2;
+    this.logScale = true;
+    this.showOrbits = true;
+    this.showBelts = true;
+    this.showLabels = true;
+    this.focus = 'earth';
+    this.orbitBodies = [];
+    this.timeAccum = 0;
+  }
+
+  async enter() {
+    const { stage } = this;
+    this.root = layer(stage.scene, 'orrery');
+    this.starfield = await stage.createStarField({ scale: 700, brightness: 0.6 });
+    this.root.add(this.starfield);
+
+    // Sun
+    const sun = stage.createBody({
+      radius: 1.4, texture: 'sun.jpg', emissive: true,
+      emissiveColor: '#ffb04a', emissiveIntensity: 2.6, segments: 64,
+    });
+    sun.userData.parts.material.emissiveMap = sun.userData.parts.material.map;
+    sun.userData.parts.material.map = null;
+    this.root.add(sun);
+    this.sun = sun;
+    const sunLight = new THREE.PointLight(0xffd8a8, 220, 260, 1.6);
+    this.root.add(sunLight);
+
+    // Planets
+    const order = ['mercury', 'venus', 'earth', 'mars', 'jupiter', 'saturn', 'uranus', 'neptune'];
+    this.orbitBodies = order.map((id) => {
+      const body = bodies[id];
+      const visualRadius = 0.18 + Math.log10(body.radiusKm / 2000 + 1) * 0.30;
+      const group = stage.createBody({
+        radius: visualRadius, texture: body.texture, atmosphere: Boolean(body.atmosphereColor),
+        atmosphereColor: body.atmosphereColor ?? '#6ba7ff', atmosphereIntensity: 0.5,
+        segments: body.group === 'planet' && body.radiusKm > 20000 ? 64 : 40,
+      });
+      this.root.add(group);
+      let rings = null;
+      if (body.ring) {
+        rings = stage.createRings({
+          inner: visualRadius * 1.3, outer: visualRadius * 2.3, texture: body.ring, opacity: 0.9,
+        });
+        group.add(rings);
+        group.rotation.x = (body.tilt ?? 0) * Math.PI / 180 * 0.7;
+      }
+      return { id, body, group, rings, visualRadius, orbitLine: null };
+    });
+
+    this.buildOrbits();
+    this.buildBelts();
+
+    // Moons marker for Earth
+    this.earthMoon = stage.createBody({ radius: 0.05, texture: 'moon.jpg', segments: 20 });
+    this.root.add(this.earthMoon);
+
+    // Pick-up targets for clicking
+    this.root.userData.pick = this.orbitBodies;
+
+    stage.setSunDirection(1, 0.2, 0.3);
+    stage.camera.position.set(0, 16, 20);
+    this.cameraYaw = 0.6;
+    this.cameraDistance = 26;
+    stage.focusAt = new THREE.Vector3(0, 0, 0);
+    this.applyPositions();
+  }
+
+  /** Radius scaling: true ratios are unusable beyond Mars, so log by default. */
+  orbitRadius(body) {
+    const au = body.a;
+    return this.logScale
+      ? 3.4 + Math.log10(au * 10 + 1) * 6.2
+      : au * 2.4;
+  }
+
+  buildOrbits() {
+    for (const entry of this.orbitBodies) {
+      if (entry.orbitLine) { this.root.remove(entry.orbitLine); entry.orbitLine.geometry.dispose(); }
+      const r = this.orbitRadius(entry.body);
+      const points = [];
+      const e = entry.body.ecc ?? 0;
+      for (let i = 0; i <= 128; i++) {
+        const a = (i / 128) * Math.PI * 2;
+        const rr = r * (1 - e * e) / (1 + e * Math.cos(a));
+        points.push(new THREE.Vector3(Math.cos(a) * rr, 0, Math.sin(a) * rr));
+      }
+      const geometry = new THREE.BufferGeometry().setFromPoints(points);
+      const material = new THREE.LineBasicMaterial({
+        color: entry.id === this.focus ? 0xffb84d : 0x3a4a63,
+        transparent: true,
+        opacity: entry.id === this.focus ? 0.9 : 0.32,
+      });
+      const line = new THREE.LineLoop(geometry, material);
+      line.visible = this.showOrbits;
+      this.root.add(line);
+      entry.orbitLine = line;
+    }
+  }
+
+  buildBelts() {
+    const makeBelt = (count, rMin, rMax, size, color, spread) => {
+      const positions = new Float32Array(count * 3);
+      for (let i = 0; i < count; i++) {
+        const r = rMin + Math.random() * (rMax - rMin);
+        const a = Math.random() * Math.PI * 2;
+        positions[i * 3] = Math.cos(a) * r;
+        positions[i * 3 + 1] = (Math.random() - 0.5) * spread;
+        positions[i * 3 + 2] = Math.sin(a) * r;
+      }
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      const material = new THREE.PointsMaterial({
+        color, size, transparent: true, opacity: 0.5,
+        blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true,
+      });
+      const points = new THREE.Points(geometry, material);
+      this.root.add(points);
+      return points;
+    };
+    if (this.belts) this.belts.forEach((b) => this.root.remove(b));
+    const asteroidR = this.logScale ? this.orbitRadius(bodies.ceres) : 5.4;
+    const kuiperR = this.logScale ? this.orbitRadius(bodies.eris) : 58;
+    this.belts = [
+      makeBelt(2600, asteroidR - 0.7, asteroidR + 0.7, 0.035, 0x8a7a66, 0.25),
+      makeBelt(3200, kuiperR - 2.4, kuiperR + 2.4, 0.045, 0x5f7f9c, 1.4),
+    ];
+    for (const belt of this.belts) belt.visible = this.showBelts;
+  }
+
+  applyPositions() {
+    for (const entry of this.orbitBodies) {
+      const pos = orbitalPosition(entry.body, this.date);
+      const angle = pos.angle ?? Math.atan2(pos.z, pos.x);
+      const r = this.orbitRadius(entry.body);
+      // Use the computed eccentric radius ratio for the visual radius.
+      const rr = this.logScale
+        ? r * (0.97 + 0.03 * Math.cos(angle * 2))
+        : (pos.r / entry.body.a) * r;
+      entry.group.position.set(Math.cos(angle) * rr, 0, Math.sin(angle) * rr);
+      if (entry.rings) {
+        entry.rings.material.uniforms.uPlanetCenter.value.copy(entry.group.position);
+        entry.rings.material.uniforms.uSunDirection.value.set(0, 0, 0);
+      }
+      if (entry.id === 'earth' && this.earthMoon) {
+        const m = new Date(this.date).getTime() / 86400000;
+        const a = (m % 27.32) / 27.32 * Math.PI * 2;
+        this.earthMoon.position.set(
+          entry.group.position.x + Math.cos(a) * 0.32,
+          0,
+          entry.group.position.z + Math.sin(a) * 0.32,
+        );
+      }
+    }
+  }
+
+  setDate(date) { this.date = date; this.applyPositions(); this.updateReadout(); }
+  setSpeed(index) { this.speedIndex = index; }
+  setLogScale(value) { this.logScale = value; this.buildOrbits(); this.buildBelts(); this.applyPositions(); }
+  setFocus(id) {
+    this.focus = id;
+    for (const entry of this.orbitBodies) {
+      if (entry.orbitLine) {
+        entry.orbitLine.material.color.setHex(entry.id === id ? 0xffb84d : 0x3a4a63);
+        entry.orbitLine.material.opacity = entry.id === id ? 0.9 : 0.32;
+      }
+    }
+    this.updateReadout();
+  }
+
+  updateReadout() {
+    const entry = this.orbitBodies.find((e) => e.id === this.focus);
+    if (!entry || !this.onReadout) return;
+    const pos = orbitalPosition(entry.body, this.date);
+    const speed = entry.body.period ? (2 * Math.PI * entry.body.a * 1.496e8) / (entry.body.period * 365.25 * 86400) : 0;
+    this.onReadout({
+      name: entry.body.name,
+      distance: `${pos.r.toFixed(3)} AU`,
+      speed: speed ? `${speed.toFixed(2)} km/s` : '—',
+      light: `${(pos.r * 8.317).toFixed(1)} min`,
+      date: this.date,
+    });
+  }
+
+  /** Seconds of simulated time per real second, on a log ladder. */
+  get timeScale() {
+    return [0, 3600, 86400, 86400 * 10, 86400 * 100, 86400 * 365, 86400 * 3650, 86400 * 36500][this.speedIndex] ?? 86400;
+  }
+
+  update(time, delta) {
+    // Advance the clock.
+    this.timeAccum += delta * this.timeScale;
+    const advanceDays = this.timeAccum / 86400;
+    if (advanceDays > 0.0005) {
+      this.date = new Date(this.date.getTime() + advanceDays * 86400000);
+      this.timeAccum = 0;
+      this.applyPositions();
+      if (Math.random() < 0.02) this.updateReadout();
+    }
+
+    for (const entry of this.orbitBodies) {
+      entry.group.rotation.y += delta * (entry.body.day ? (1 / Math.abs(entry.body.day)) * 6 : 0.1);
+      if (entry.group.userData.parts?.halo) {
+        entry.group.userData.parts.halo.material.uniforms.uSunDirection.value.set(
+          entry.group.position.x - this.sun.position.x, 0, entry.group.position.z,
+        ).normalize().negate();
+      }
+    }
+    this.sun.rotation.y += delta * 0.02;
+    this.starfield.rotation.y = time * 0.0002;
+    if (this.belts) for (const belt of this.belts) belt.rotation.y += delta * 0.004;
+
+    // Camera: orbit + smooth follow of the focus target.
+    const stage = this.stage;
+    if (stage.controls) {
+      // OrbitControls drives the camera.
+    } else {
+      const px = stage.pointer?.x ?? 0;
+      this.cameraYaw += (px * 0.5 - (this.cameraYaw - 0.6)) * 0.02;
+      stage.camera.position.set(
+        Math.sin(this.cameraYaw + 0.6) * this.cameraDistance,
+        16,
+        Math.cos(this.cameraYaw + 0.6) * this.cameraDistance,
+      );
+      stage.camera.lookAt(0, 0, 0);
+    }
+  }
+
+  exit() { this.root.visible = false; }
+  dispose() { this.stage.scene.remove(this.root); }
+}
+
+/* ─────────────────────────────── MISSIONS ────────────────────────────────── */
+
+export class MissionsScene {
+  constructor(stage) { this.stage = stage; }
+
+  async enter() {
+    const { stage } = this;
+    this.root = layer(stage.scene, 'missions');
+    this.starfield = await stage.createStarField({ scale: 700, brightness: 0.65 });
+    this.root.add(this.starfield);
+
+    // A probe drifting across frame, plus Mars for scale.
+    const mars = stage.createBody({
+      radius: 1.9, texture: 'mars.jpg', bumpTexture: 'mars_bump.jpg', atmosphere: true,
+      atmosphereColor: '#e08a5e', atmosphereIntensity: 0.35, segments: 96,
+    });
+    mars.position.set(3.4, 0.2, -1.5);
+    this.root.add(mars);
+    this.mars = mars;
+
+    const probe = new THREE.Group();
+    const bodyMat = new THREE.MeshStandardMaterial({ color: 0xd8cfbe, roughness: 0.45, metalness: 0.65 });
+    const dish = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.05, 0.1, 24, 1, true), bodyMat);
+    dish.rotation.x = 0.5;
+    probe.add(dish);
+    const bus = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.26, 0.26), bodyMat);
+    probe.add(bus);
+    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.9, 6), bodyMat);
+    mast.rotation.z = Math.PI / 2.6;
+    probe.add(mast);
+    probe.position.set(-2.4, 1.2, 0.5);
+    probe.scale.setScalar(0.9);
+    this.root.add(probe);
+    this.probe = probe;
+
+    stage.setSunDirection(1, 0.3, 0.4);
+    stage.camera.position.set(0, 0.3, 9.5);
+    stage.focusAt = new THREE.Vector3(1.2, 0, 0);
+  }
+
+  update(time, delta) {
+    this.mars.rotation.y += delta * 0.05;
+    const parts = this.mars.userData.parts;
+    parts.halo.material.uniforms.uSunDirection.value.copy(this.stage.sunDirection);
+    this.probe.rotation.y += delta * 0.22;
+    this.probe.rotation.x = Math.sin(time * 0.4) * 0.12;
+    this.probe.position.x = -2.4 + Math.sin(time * 0.16) * 0.4;
+    this.probe.position.y = 1.2 + Math.sin(time * 0.3) * 0.12;
+    this.starfield.rotation.y = time * 0.0006;
+  }
+
+  exit() { this.root.visible = false; }
+  dispose() { this.stage.scene.remove(this.root); }
+}
+
+/* ─────────────────────────────── LADDER ──────────────────────────────────── */
+
+/**
+ * The scale ladder: a single slider drives an exponential zoom through 10
+ * orders of magnitude, with labels anchoring each stop.
+ */
+export class LadderScene {
+  constructor(stage) { this.stage = stage; this.level = 1; this.target = 1; }
+
+  async enter() {
+    const { stage } = this;
+    this.root = layer(stage.scene, 'ladder');
+    this.starfield = await stage.createStarField({ scale: 700, brightness: 0.55 });
+    this.root.add(this.starfield);
+
+    this.subjects = [];
+    const earth = stage.createBody({
+      radius: 1.0, texture: 'earth_day.jpg', cloudTexture: 'earth_clouds.jpg',
+      atmosphere: true, atmosphereColor: '#4b9bff', segments: 96,
+    });
+    this.root.add(earth);
+    this.subjects.push({ id: 'earth', object: earth, scale: 1 });
+
+    const sun = stage.createBody({
+      radius: 1.0, texture: 'sun.jpg', emissive: true, emissiveColor: '#ffb04a',
+      emissiveIntensity: 2.2, segments: 64,
+    });
+    sun.userData.parts.material.emissiveMap = sun.userData.parts.material.map;
+    sun.userData.parts.material.map = null;
+    this.root.add(sun);
+    this.sun = sun;
+
+    stage.setSunDirection(-0.7, 0.25, 0.6);
+    stage.camera.position.set(0, 0, 7);
+    stage.focusAt = new THREE.Vector3(0, 0, 0);
+  }
+
+  setLevel(level) { this.target = level; }
+
+  update(time, delta) {
+    // Exponential zoom: each level is 10×.
+    this.level = lerp(this.level, this.target, 0.06);
+    const zoom = Math.pow(10, (this.level - 1) * 0.62);
+    const { stage } = this;
+    if (this.level > 4.2) {
+      // Sun dominates
+      const t = clamp((this.level - 4.2) / 3, 0, 1);
+      this.sun.scale.setScalar(lerp(0.3, 6, t));
+      this.sun.position.set(lerp(0, -1.5, t), 0, -2);
+      this.subjects[0].object.scale.setScalar(1.0);
+      stage.camera.position.z = 7 + t * 3;
+    } else {
+      this.sun.scale.setScalar(0.35);
+      this.sun.position.set(-2.4, 0.3, -3);
+      this.subjects[0].object.scale.setScalar(lerp(0.5, 3.2, clamp(this.level / 4.2, 0, 1)));
+      stage.camera.position.z = 7;
+    }
+    this.sun.visible = this.level > 2.4;
+    this.subjects[0].object.rotation.y += delta * 0.05;
+    this.subjects[0].object.userData.parts.clouds.rotation.y = this.subjects[0].object.rotation.y * 1.1;
+    this.subjects[0].object.userData.parts.halo.material.uniforms.uSunDirection.value.copy(stage.sunDirection);
+    this.starfield.rotation.y = time * 0.0005;
+    this.starfield.material.uniforms.uOpacity.value = 0.5 + Math.min(1, this.level / 9) * 0.5;
+  }
+
+  exit() { this.root.visible = false; }
+  dispose() { this.stage.scene.remove(this.root); }
+}
+
+/* ─────────────────────────────── BEYOND ──────────────────────────────────── */
+
+export class BeyondScene {
+  constructor(stage) { this.stage = stage; }
+
+  async enter() {
+    const { stage } = this;
+    this.root = layer(stage.scene, 'beyond');
+    this.starfield = await stage.createStarField({ scale: 700, brightness: 0.85 });
+    this.root.add(this.starfield);
+
+    const earth = stage.createBody({
+      radius: 0.9, texture: 'earth_day.jpg', cloudTexture: 'earth_clouds.jpg',
+      nightTexture: 'earth_night.jpg', atmosphere: true, atmosphereColor: '#4b9bff',
+      atmosphereIntensity: 1.1, segments: 96,
+    });
+    earth.position.set(-1.1, -0.2, 1.4);
+    this.root.add(earth);
+    this.earth = earth;
+
+    stage.setSunDirection(-1, 0.2, 0.5);
+    stage.camera.position.set(0, 0, 9);
+    stage.focusAt = new THREE.Vector3(-1.1, 0, 0);
+  }
+
+  update(time, delta) {
+    this.earth.rotation.y += delta * 0.04;
+    const parts = this.earth.userData.parts;
+    parts.clouds.rotation.y = this.earth.rotation.y * 1.1;
+    parts.halo.material.uniforms.uSunDirection.value.copy(this.stage.sunDirection);
+    this.starfield.rotation.y = time * 0.0004;
+    const px = this.stage.pointer?.x ?? 0, py = this.stage.pointer?.y ?? 0;
+    const c = this.stage.camera;
+    c.position.x += (px * 1.4 - c.position.x) * 0.03;
+    c.position.y += (-py * 0.9 - c.position.y) * 0.03;
+    c.lookAt(-0.6, 0, 0);
+  }
+
+  exit() { this.root.visible = false; }
+  dispose() { this.stage.scene.remove(this.root); }
+}
+
+/* ────────────────────────────── director ─────────────────────────────────── */
+
+const SCENE_CLASSES = {
+  origin: OriginScene,
+  departure: DepartureScene,
+  atlas: AtlasScene,
+  orrery: OrreryScene,
+  nebula: NebulaScene,
+  horizon: HorizonScene,
+  galaxies: GalaxyScene,
+  ladder: LadderScene,
+  missions: MissionsScene,
+  beyond: BeyondScene,
+};
+
+export class SceneDirector {
+  constructor(stage) {
+    this.stage = stage;
+    this.scenes = {};
+    this.active = null;
+    this.activeName = null;
+    this.building = new Set();
+  }
+
+  async go(name) {
+    if (name === this.activeName || this.building.has(name)) return;
+    if (!SCENE_CLASSES[name]) return;
+    this.building.add(name);
+    const previous = this.active;
+
+    try {
+      if (!this.scenes[name]) {
+        const SceneClass = SCENE_CLASSES[name];
+        const instance = new SceneClass(this.stage);
+        await instance.enter();
+        this.scenes[name] = instance;
+      }
+      const next = this.scenes[name];
+      if (next.root) next.root.visible = true;
+      this.active = next;
+      this.activeName = name;
+      // Prime the scene so the first frame is not a pop.
+      next.update(0, 0.016);
+      previous?.exit?.();
+      this.dispatchFocus();
+    } finally {
+      this.building.delete(name);
+    }
+  }
+
+  /** Forward a property/method to the active scene if it supports it. */
+  dispatch(method, ...args) {
+    const scene = this.active;
+    if (scene && typeof scene[method] === 'function') return scene[method](...args);
+  }
+
+  dispatchFocus() {
+    const scene = this.active;
+    if (this.pendingFocus && scene && typeof scene.load === 'function') {
+      scene.load(this.pendingFocus);
+      this.pendingFocus = null;
+    }
+  }
+
+  focus(id) {
+    if (this.active && typeof this.active.load === 'function') this.active.load(id);
+    else this.pendingFocus = id;
+  }
+
+  update(time, delta) {
+    // Only the active scene animates; others sit frozen off-screen.
+    this.active?.update?.(time, delta);
+  }
+
+  resize() { /* scenes read camera on demand */ }
+}

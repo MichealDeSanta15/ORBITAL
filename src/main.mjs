@@ -1,0 +1,933 @@
+/**
+ * ORBITAL — application controller.
+ *
+ * Boots the 3D stage, wires every chapter to its scene, and owns all DOM
+ * interaction: the atlas inspector, orrery controls, scale ladder, mission
+ * cards, quiz, command palette, article reader and the persistent HUD.
+ */
+import {
+  bodies, bodyList, byGroup, groups, chapters, cosmicLadder, articles, quiz,
+  clamp, scrollProgress, weightOn, lightTime,
+} from './data.mjs';
+import { Stage } from './engine/stage.mjs';
+import { SceneDirector } from './engine/scenes.mjs';
+import { loadAPOD, loadNEO, loadISS, startISSPolling } from './services/live.mjs';
+
+const $ = (selector, root = document) => root.querySelector(selector);
+const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
+
+const state = {
+  scene: 'origin',
+  body: 'earth',
+  motion: !matchMedia('(prefers-reduced-motion: reduce)').matches,
+  audio: false,
+  compare: false,
+  mass: 70,
+};
+
+/* ══════════════════════════════════════════════════════════════════════════════
+   Boot
+   ══════════════════════════════════════════════════════════════════════════════ */
+
+const boot = $('#boot');
+const bootLog = $('#boot-log');
+const bootProgress = $('#boot-progress');
+const bootStatus = $('#boot-status');
+
+const logStep = (html) => {
+  const line = document.createElement('span');
+  line.innerHTML = html;
+  bootLog.appendChild(line);
+  if (bootLog.children.length > 5) bootLog.firstElementChild.remove();
+};
+const setProgress = (value, label) => {
+  bootProgress.style.transform = `scaleX(${clamp(value)})`;
+  if (label) bootStatus.textContent = label;
+};
+
+/** Swap the boot overlay for the site once the first scene has painted. */
+function finishBoot() {
+  document.body.classList.add('webgl-ready', 'booted');
+  document.documentElement.classList.add('js');
+  boot.classList.add('done');
+  setTimeout(() => boot.remove(), 1000);
+}
+
+/* ══════════════════════════════════════════════════════════════════════════════
+   Stage
+   ══════════════════════════════════════════════════════════════════════════════ */
+
+let stage;
+let director;
+let liveData = {};
+
+async function init() {
+  document.documentElement.classList.add('js');
+  logStep('▸ establishing link <b>OK</b>');
+  setProgress(0.12, 'Waking the renderer…');
+
+  const canvas = $('#stage');
+  try {
+    stage = new Stage(canvas, { onFailure: handleGfxFailure });
+    stage.pointer = { x: 0, y: 0 };
+    director = new SceneDirector(stage);
+  } catch (error) {
+    console.warn('ORBITAL: WebGL unavailable', error);
+    handleGfxFailure();
+    return;
+  }
+
+  // Wire the interface before anything can block. The page must be usable even
+  // if a texture or the star catalogue never arrives — it is a reading
+  // experience first and a 3D scene second.
+  wireAll();
+
+  // Warm the textures the first scene needs so the boot fade reveals a real
+  // planet rather than a grey ball.
+  logStep('▸ loading planetary imagery <b>OK</b>');
+  setProgress(0.3, 'Loading real surface maps…');
+  const critical = ['earth_day.jpg', 'earth_clouds.jpg', 'earth_night.jpg', 'sun.jpg'];
+  critical.forEach((file) => stage.textures.get(file));
+
+  logStep('▸ compiling shaders <b>OK</b>');
+  setProgress(0.5, 'Compiling atmosphere shaders…');
+
+  // Scene construction and texture loading run together, but neither is allowed
+  // to hold the reveal hostage for more than a few seconds.
+  const timeout = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  await Promise.race([
+    Promise.all([director.go('origin'), stage.textures.idle()]),
+    timeout(9000),
+  ]);
+
+  logStep('▸ star catalogue · 5,044 stars <b>OK</b>');
+  setProgress(0.85, 'Aligning Hipparcos catalogue…');
+
+  stage.setQuality($('#quality').value);
+  stage.setMotion(state.motion);
+  stage.start();
+
+  setProgress(0.95, 'Ready.');
+  logStep('▸ instrument ready <b>READY</b>');
+
+  // One painted frame before we reveal.
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    setTimeout(finishBoot, 320);
+  }));
+
+  hydrateLive();
+}
+
+function handleGfxFailure() {
+  document.body.classList.remove('webgl-ready');
+  document.body.classList.add('no-webgl');
+  $('#render-status').textContent = '3D rendering is unavailable on this device — every chapter still reads as text.';
+  finishBoot();
+}
+
+/* ══════════════════════════════════════════════════════════════════════════════
+   Scroll orchestration
+   ══════════════════════════════════════════════════════════════════════════════ */
+
+const sections = () => $$('.chapter');
+let ticking = false;
+let lastChapter = -1;
+
+function onScroll() {
+  if (ticking) return;
+  ticking = true;
+  requestAnimationFrame(() => {
+    ticking = false;
+    const list = sections();
+    let index = 0;
+    const marker = innerHeight * 0.45;
+    for (let i = 0; i < list.length; i++) {
+      if (list[i].getBoundingClientRect().top <= marker) index = i;
+    }
+    if (index !== lastChapter) {
+      lastChapter = index;
+      const chapter = chapters[index];
+      if (chapter) {
+        $('#hud-chapter').textContent = `${chapter.n} / ${chapter.label.toUpperCase()}`;
+        updateRail(index);
+        updateNav(index);
+        state.scene = chapter.scene;
+        director?.go(chapter.scene);
+        document.documentElement.dataset.scene = chapter.scene;
+      }
+    }
+    const progress = scrollProgress(scrollY, document.documentElement.scrollHeight, innerHeight);
+    $('#hud-progress').style.transform = `scaleX(${progress})`;
+    $('.hud-track').setAttribute('aria-valuenow', String(Math.round(progress * 100)));
+    $('.topbar').classList.toggle('scrolled', scrollY > 40);
+  });
+}
+
+function updateRail(index) {
+  $$('#rail-list button').forEach((button, i) => {
+    button.setAttribute('aria-current', String(i === index));
+  });
+}
+
+function updateNav(index) {
+  const scene = chapters[index]?.scene;
+  $$('.topnav a').forEach((link) => {
+    const target = link.dataset.nav;
+    link.setAttribute('aria-current', String(target === scene));
+  });
+}
+
+function buildRail() {
+  const list = $('#rail-list');
+  list.innerHTML = chapters.map((chapter, i) => `
+    <li><button type="button" data-index="${i}" aria-label="${chapter.label}">
+      <span class="label">${chapter.label}</span><span class="tick"></span>
+    </button></li>`).join('');
+  list.addEventListener('click', (event) => {
+    const button = event.target.closest('button[data-index]');
+    if (!button) return;
+    const section = sections()[Number(button.dataset.index)];
+    section?.scrollIntoView({ behavior: state.motion ? 'smooth' : 'auto', block: 'start' });
+  });
+}
+
+/* ══════════════════════════════════════════════════════════════════════════════
+   Atlas
+   ══════════════════════════════════════════════════════════════════════════════ */
+
+function buildAtlasIndex() {
+  const host = $('#atlas-groups');
+  host.innerHTML = groups.map((group) => {
+    const items = byGroup(group.id);
+    if (!items.length) return '';
+    return `
+      <div class="index-group">
+        <p>${group.label}<small>${items.length}</small></p>
+        ${items.map((body) => `
+          <button type="button" data-body="${body.id}" aria-pressed="${body.id === state.body}">
+            <span class="swatch" style="background:linear-gradient(140deg, ${body.palette[0]}, ${body.palette[2]})"></span>
+            ${body.name}
+          </button>`).join('')}
+      </div>`;
+  }).join('');
+
+  host.addEventListener('click', (event) => {
+    const button = event.target.closest('button[data-body]');
+    if (!button) return;
+    selectBody(button.dataset.body);
+  });
+}
+
+function selectBody(id, { scrollTo = false } = {}) {
+  const body = bodies[id];
+  if (!body) return;
+  state.body = id;
+  $$('#atlas-groups button[data-body]').forEach((button) => {
+    const active = button.dataset.body === id;
+    button.setAttribute('aria-pressed', String(active));
+    if (active && scrollTo) button.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  });
+
+  $('#body-type').textContent = body.type;
+  $('#body-name').textContent = body.name;
+  $('#body-tagline').textContent = body.tagline;
+  $('#body-blurb').textContent = body.blurb;
+
+  const stats = [
+    ['Diameter', body.diameter],
+    ['Mass', body.massLabel],
+    ['Gravity', body.gravityLabel],
+    ['Mean temp', body.tempLabel],
+  ];
+  $('#body-stats').innerHTML = stats.map(([term, value]) => `
+    <div class="stat"><dt>${term}</dt><dd>${value}</dd></div>`).join('');
+
+  const data = [
+    ['Atmosphere', body.atmosphere],
+    ['Day length', body.dayLabel],
+    ['Orbital period', body.yearLabel],
+    ['Known moons', String(body.moonCount)],
+    ...(body.a ? [['Semi-major axis', `${body.a.toFixed(3)} AU`]] : []),
+    ...(body.tilt ? [['Axial tilt', `${body.tilt.toFixed(2)}°`]] : []),
+  ];
+  $('#body-data').innerHTML = data.map(([term, value]) => `
+    <div><dt>${term}</dt><dd>${value}</dd></div>`).join('');
+
+  $('#body-extra').innerHTML = `
+    <div class="compare-wrap">
+      ${body.facts.map(([term, value]) => `
+        <div class="compare-row"><span>${term}</span><b class="fact-val">${value}</b></div>`).join('')}
+    </div>`;
+
+  document.documentElement.style.setProperty('--solar', body.palette[0]);
+  document.documentElement.style.setProperty('--solar-soft', body.palette[1]);
+  document.documentElement.style.setProperty('--plasma', body.palette[2]);
+
+  updateWeight();
+  updateNearby(id);
+  director?.focus(id);
+  $('#weight-body').textContent = body.name;
+}
+
+function updateWeight() {
+  const value = weightOn(state.body, state.mass);
+  $('#weight-value').textContent = value.toFixed(1);
+}
+
+function updateNearby(id) {
+  const body = bodies[id];
+  const host = $('#atlas-nearby');
+  const distances = {
+    earth: ['the Moon', '384,400 km'],
+    moon: ['Earth', '384,400 km'],
+    mars: ['Earth', '78.3 million km (closest in 60,000 years was 55.8M)'],
+    sun: ['Earth', '149.6 million km'],
+  };
+  if (distances[id]) {
+    host.innerHTML = `Nearest neighbour: <b>${distances[id][0]}</b>, ${distances[id][1]}.`;
+  } else if (body.parent) {
+    host.innerHTML = `Orbits <b>${bodies[body.parent].name}</b>.`;
+  } else if (body.group === 'exotic') {
+    host.innerHTML = `A star beyond the Solar System — <b>${body.type.split('·').pop().trim()}</b>.`;
+  } else {
+    host.innerHTML = `Semi-major axis <b>${(body.a ?? 0).toFixed(2)} AU</b> — ${(body.period ?? 0).toFixed(2)} Earth years per orbit.`;
+  }
+}
+
+/* ══════════════════════════════════════════════════════════════════════════════
+   Orrery
+   ══════════════════════════════════════════════════════════════════════════════ */
+
+const SPEED_LABELS = ['frozen', '1 hour / s', '1 day / s', '10 days / s', '100 days / s', '1 year / s', '10 years / s', '100 years / s'];
+
+function wireOrrery() {
+  const dateInput = $('#orrery-date');
+  const today = new Date();
+  dateInput.value = today.toISOString().slice(0, 10);
+
+  dateInput.addEventListener('change', () => {
+    const scene = director?.scenes.orrery;
+    if (!scene) return;
+    const date = dateInput.value ? new Date(`${dateInput.value}T12:00:00Z`) : new Date();
+    scene.setDate(date);
+    updateOrreryReadout();
+  });
+
+  $('#orrery-today').addEventListener('click', () => {
+    dateInput.value = new Date().toISOString().slice(0, 10);
+    director?.scenes.orrery?.setDate(new Date());
+    updateOrreryReadout();
+  });
+
+  const speed = $('#orrery-speed');
+  const speedOut = $('#speed-out');
+  const sync = () => {
+    speedOut.textContent = SPEED_LABELS[Number(speed.value)];
+    director?.scenes.orrery?.setSpeed(Number(speed.value));
+  };
+  speed.addEventListener('input', sync);
+  sync();
+
+  const toggles = [
+    ['toggle-orbits', 'showOrbits', (v) => {
+      director.scenes.orrery.showOrbits = v;
+      director.scenes.orrery.orbitBodies.forEach((e) => { if (e.orbitLine) e.orbitLine.visible = v; });
+    }],
+    ['toggle-belts', 'showBelts', (v) => {
+      const scene = director.scenes.orrery;
+      scene.showBelts = v;
+      scene.belts?.forEach((b) => { b.visible = v; });
+    }],
+    ['toggle-log', 'logScale', (v) => director.scenes.orrery.setLogScale(v)],
+    ['toggle-labels', 'showLabels', () => {}],
+  ];
+  for (const [id, , apply] of toggles) {
+    const input = $(`#${id}`);
+    input?.addEventListener('change', () => apply(input.checked));
+  }
+
+  $('#orrery-reset').addEventListener('click', () => {
+    const scene = director?.scenes.orrery;
+    if (!scene) return;
+    scene.cameraYaw = 0.6;
+    scene.cameraDistance = 26;
+    stage.camera.position.set(0, 16, 20);
+  });
+
+  updateOrreryReadout();
+}
+
+function updateOrreryReadout() {
+  const scene = director?.scenes.orrery;
+  if (!scene) return;
+  scene.onReadout = (data) => {
+    $('#orrery-focus').textContent = data.name;
+    $('#orrery-dist').textContent = data.distance;
+    $('#orrery-speed-now').textContent = data.speed;
+    $('#orrery-light').textContent = data.light;
+    $('#orrery-perihelion').textContent = data.date.toLocaleDateString('en-GB', { year: 'numeric', month: 'short', day: 'numeric' });
+  };
+  scene.updateReadout();
+}
+
+/* ══════════════════════════════════════════════════════════════════════════════
+   Scale ladder
+   ══════════════════════════════════════════════════════════════════════════════ */
+
+function wireLadder() {
+  const slider = $('#ladder-slider');
+  const ticks = $('#ladder-ticks');
+  ticks.innerHTML = cosmicLadder.map((stop, i) => `
+    <li><button type="button" data-level="${i}" aria-pressed="${i === Number(slider.value)}">
+      <i></i>${stop.scale}
+    </button></li>`).join('');
+
+  const paint = (level) => {
+    const stop = cosmicLadder[level];
+    $('#ladder-scale').textContent = stop.scale;
+    $('#ladder-label').textContent = stop.label;
+    $('#ladder-detail').textContent = stop.detail;
+    $('#ladder-bar-fill').style.width = `${((level + 1) / cosmicLadder.length) * 100}%`;
+    $$('#ladder-ticks button').forEach((button, i) => button.setAttribute('aria-pressed', String(i === level)));
+    director?.scenes.ladder?.setLevel(level);
+  };
+
+  slider.addEventListener('input', () => paint(Number(slider.value)));
+  ticks.addEventListener('click', (event) => {
+    const button = event.target.closest('button[data-level]');
+    if (!button) return;
+    slider.value = button.dataset.level;
+    paint(Number(button.dataset.level));
+  });
+  paint(Number(slider.value));
+}
+
+/* ══════════════════════════════════════════════════════════════════════════════
+   Missions, timeline, live data
+   ══════════════════════════════════════════════════════════════════════════════ */
+
+const MISSION_CARDS = [
+  { id: 'voyager', art: '⟟', title: 'Voyager 1', meta: 'LAUNCHED 1977', desc: 'Interstellar space, and the Golden Record it carries.', slug: 'voyager' },
+  { id: 'webb', art: '⬡', title: 'James Webb', meta: 'LAUNCHED 2021', desc: 'Infrared eyes on the first galaxies ever formed.', slug: 'webb' },
+  { id: 'perseverance', art: '⌁', title: 'Perseverance', meta: 'LANDED 2021', desc: 'Drilling ancient lakebeds in Jezero Crater.', slug: 'perseverance' },
+  { id: 'hubble', art: '◎', title: 'Hubble', meta: 'LAUNCHED 1990', desc: 'Thirty-five years of rewriting the cosmic distance scale.', slug: null },
+  { id: 'cassini', art: '◍', title: 'Cassini–Huygens', meta: '1997–2017', desc: 'Thirteen years inside the Saturn system.', slug: null },
+  { id: 'newhorizons', art: '✧', title: 'New Horizons', meta: 'LAUNCHED 2006', desc: 'The first close look at Pluto and the Kuiper Belt.', slug: null },
+];
+
+function buildMissions() {
+  const grid = $('#mission-grid');
+  grid.innerHTML = MISSION_CARDS.map((card) => `
+    <button class="mission-card reveal" ${card.slug ? `data-article="${card.slug}"` : 'data-external="1"'}>
+      <p class="eyebrow">${card.meta}</p>
+      <span class="mission-art" aria-hidden="true">${card.art}</span>
+      <span class="mission-title">${card.title}<i aria-hidden="true">↗</i></span>
+      <span class="mission-desc">${card.desc}</span>
+    </button>`).join('');
+
+  grid.addEventListener('click', (event) => {
+    const button = event.target.closest('.mission-card');
+    if (!button) return;
+    if (button.dataset.external) {
+      window.open('https://science.nasa.gov/missions/', '_blank', 'noopener');
+    }
+  });
+}
+
+const TIMELINE = [
+  { year: '1610', title: 'Galileo turns a telescope skyward', text: 'Four moons of Jupiter, and the beginning of observational astronomy.' },
+  { year: '1687', title: 'Newton publishes the Principia', text: 'One law of gravitation explains the Moon and the planets at once.' },
+  { year: '1957', title: 'Sputnik 1', text: 'A 58 cm sphere starts the space age.' },
+  { year: '1961', title: 'Yuri Gagarin orbits Earth', text: '108 minutes that change the definition of “us”.' },
+  { year: '1977', title: 'Voyager launches', text: 'Two probes, four giant planets, one Golden Record.' },
+  { year: '1990', title: 'Hubble opens its eye', text: 'A blurred first image becomes a generation of discovery.' },
+  { year: '1995', title: 'First exoplanet around a Sun-like star', text: '51 Pegasi b: a giant planet in a four-day orbit.' },
+  { year: '2012', title: 'Voyager 1 crosses the heliopause', text: 'The first human-made object in interstellar space.' },
+  { year: '2019', title: 'First image of a black hole', text: 'The EHT resolves the shadow of M87*.' },
+  { year: '2021', title: 'Webb launches', text: 'A 6.5 m mirror folded into a rocket fairing.' },
+  { year: '2024', title: 'Europa Clipper departs', text: 'En route to an ocean under ice.' },
+];
+
+function buildTimeline() {
+  $('#timeline').innerHTML = TIMELINE.map((item) => `
+    <li><span class="year">${item.year}</span><h5>${item.title}</h5><p>${item.text}</p></li>`).join('');
+}
+
+async function hydrateLive() {
+  // APOD
+  loadAPOD().then((apod) => {
+    if (!apod) return;
+    const card = $('#live-apod');
+    const media = $('.live-media', card);
+    media.classList.remove('skeleton');
+    media.innerHTML = apod.media_type === 'image'
+      ? `<img src="${apod.url}" alt="${apod.title}" loading="lazy" referrerpolicy="no-referrer" />`
+      : `<div style="display:grid;place-items:center;height:100%;color:var(--dim);font-size:12px">${apod.title}</div>`;
+    $('.live-title', card).textContent = apod.title;
+    $('.live-desc', card).textContent = (apod.explanation ?? '').slice(0, 220) + '…';
+    $('#apod-link').href = apod.hdurl || apod.url;
+    $('#apod-link').hidden = false;
+  }).catch(() => {
+    const card = $('#live-apod');
+    $('.live-media', card)?.classList.remove('skeleton');
+    $('.live-title', card).textContent = 'Astronomy Picture of the Day';
+    $('.live-desc', card).textContent = 'NASA publishes a new image every day. The live feed needs network access — the chapter works either way.';
+    $('#apod-link').hidden = true;
+  });
+
+  // NEO
+  loadNEO().then((neo) => {
+    if (!neo) return;
+    $('#neo-count').textContent = String(neo.count);
+    const closest = neo.closest;
+    $('#neo-desc').textContent = closest
+      ? `Closest approach today: ${closest.name}, ${closest.lunar.toFixed(1)} lunar distances.`
+      : 'No close approaches recorded today.';
+    $('#neo-list').innerHTML = neo.items.map((item) => `
+      <li><span>${item.name}</span><b class="${item.hazardous ? 'risk' : ''}">${item.lunar.toFixed(1)} LD</b></li>`).join('');
+  }).catch(() => {
+    $('#neo-count').textContent = '—';
+    $('#neo-desc').textContent = 'The JPL close-approach feed needs network access.';
+  });
+
+  // ISS
+  const paintISS = (data) => {
+    if (!data) return;
+    const map = { altitude: `${data.altitude.toFixed(1)} km`, velocity: `${data.velocity.toFixed(0)} km/h`, latitude: `${data.latitude.toFixed(2)}°`, longitude: `${data.longitude.toFixed(2)}°` };
+    for (const [key, value] of Object.entries(map)) {
+      const el = $(`[data-iss="${key}"]`);
+      if (el) el.textContent = value;
+    }
+    $('#iss-source').textContent = `Live · updated ${new Date(data.timestamp * 1000).toLocaleTimeString()}`;
+  };
+  loadISS().then(paintISS).catch(() => {
+    $('#iss-source').textContent = 'The ISS position feed needs network access.';
+  });
+  startISSPolling(paintISS, 8000);
+}
+
+/* ══════════════════════════════════════════════════════════════════════════════
+   Quiz
+   ══════════════════════════════════════════════════════════════════════════════ */
+
+function buildQuiz() {
+  const host = $('#quiz');
+  let answered = 0, correct = 0;
+  host.innerHTML = `
+    <div class="quiz-score"><b id="score-correct">0</b> correct of <b id="score-total">0</b></div>
+    ${quiz.map((item, i) => `
+      <div class="quiz-q" data-question="${i}">
+        <p><span>${String(i + 1).padStart(2, '0')}</span>${item.q}</p>
+        <div class="quiz-options">
+          ${item.a.map((option, j) => `<button type="button" data-q="${i}" data-a="${j}">${option}</button>`).join('')}
+        </div>
+        <p class="quiz-why">${item.why}</p>
+      </div>`).join('')}`;
+
+  host.addEventListener('click', (event) => {
+    const button = event.target.closest('button[data-q]');
+    if (!button) return;
+    const qIndex = Number(button.dataset.q);
+    const aIndex = Number(button.dataset.a);
+    const item = quiz[qIndex];
+    const questionBlock = button.closest('.quiz-q');
+    if (questionBlock.dataset.done) return;
+    questionBlock.dataset.done = '1';
+
+    $$('button', questionBlock).forEach((option, j) => {
+      option.disabled = true;
+      if (j === item.correct) option.classList.add('correct');
+      else if (j === aIndex) option.classList.add('wrong');
+    });
+    $('.quiz-why', questionBlock).classList.add('show');
+
+    answered++;
+    if (aIndex === item.correct) correct++;
+    $('#score-correct').textContent = String(correct);
+    $('#score-total').textContent = String(answered);
+  });
+}
+
+/* ══════════════════════════════════════════════════════════════════════════════
+   Command palette
+   ══════════════════════════════════════════════════════════════════════════════ */
+
+function wirePalette() {
+  const dialog = $('#palette');
+  const input = $('#palette-search');
+  const results = $('#palette-results');
+
+  const entries = [
+    ...bodyList.map((body) => ({
+      label: body.name,
+      kind: body.type.split('·')[0].trim(),
+      swatch: `linear-gradient(140deg, ${body.palette[0]}, ${body.palette[2]})`,
+      go: () => { document.querySelector('#atlas').scrollIntoView({ behavior: 'smooth' }); setTimeout(() => selectBody(body.id, { scrollTo: true }), 500); },
+    })),
+    ...chapters.map((chapter) => ({
+      label: chapter.label,
+      kind: 'Chapter',
+      swatch: 'transparent',
+      go: () => document.getElementById(chapter.id)?.scrollIntoView({ behavior: 'smooth' }),
+    })),
+    { label: 'Field notes · Black holes', kind: 'Article', swatch: 'transparent', go: () => openArticle('horizon') },
+    { label: 'Field notes · Star formation', kind: 'Article', swatch: 'transparent', go: () => openArticle('nebula') },
+    { label: 'Free flight', kind: 'Tool', swatch: 'transparent', go: () => { location.href = 'explore.html'; } },
+  ];
+
+  let filtered = entries;
+  let selected = 0;
+
+  const render = () => {
+    results.innerHTML = filtered.length
+      ? filtered.slice(0, 40).map((entry, i) => `
+        <li role="option" aria-selected="${i === selected}" data-i="${i}">
+          <span class="p-swatch" style="background:${entry.swatch}"></span>
+          <span class="p-label">${entry.label}</span>
+          <span class="p-kind">${entry.kind}</span>
+        </li>`).join('')
+      : '<li><span class="p-label" style="color:var(--dim)">No match.</span></li>';
+  };
+
+  const filter = () => {
+    const query = input.value.trim().toLowerCase();
+    filtered = query
+      ? entries.filter((entry) => `${entry.label} ${entry.kind}`.toLowerCase().includes(query))
+      : entries;
+    selected = 0;
+    render();
+  };
+
+  input.addEventListener('input', filter);
+  input.addEventListener('keydown', (event) => {
+    if (event.key === 'ArrowDown') { event.preventDefault(); selected = Math.min(filtered.length - 1, selected + 1); render(); }
+    else if (event.key === 'ArrowUp') { event.preventDefault(); selected = Math.max(0, selected - 1); render(); }
+    else if (event.key === 'Enter') {
+      event.preventDefault();
+      const entry = filtered[selected];
+      if (entry) { dialog.close(); entry.go(); }
+    }
+  });
+  results.addEventListener('click', (event) => {
+    const li = event.target.closest('li[data-i]');
+    if (!li) return;
+    const entry = filtered[Number(li.dataset.i)];
+    dialog.close();
+    entry?.go();
+  });
+
+  const open = () => {
+    input.value = '';
+    filter();
+    dialog.showModal();
+    setTimeout(() => input.focus(), 30);
+  };
+  $('#search-open').addEventListener('click', open);
+  addEventListener('keydown', (event) => {
+    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); dialog.open ? dialog.close() : open(); }
+    if (event.key === '/' && !/input|textarea/i.test(document.activeElement.tagName)) { event.preventDefault(); open(); }
+  });
+}
+
+/* ══════════════════════════════════════════════════════════════════════════════
+   Article reader
+   ══════════════════════════════════════════════════════════════════════════════ */
+
+const articleDialog = () => $('#article');
+
+function openArticle(key) {
+  const article = articles[key];
+  if (!article) return;
+  $('#article-tag').textContent = article.tag;
+  $('#article-title').textContent = article.title;
+  $('#article-body').innerHTML = article.body.split('\n\n').map((para) => `<p>${para}</p>`).join('');
+  $('#article-source').href = article.url;
+  const figure = $('#article-figure');
+  if (article.image) {
+    figure.innerHTML = `<img src="./assets/textures/${article.image}" alt="${article.title}" loading="lazy" /><figcaption>${article.title}</figcaption>`;
+  } else figure.innerHTML = '';
+  articleDialog().showModal();
+}
+
+/* ══════════════════════════════════════════════════════════════════════════════
+   Audio — a slow, drifting drone that shifts per chapter
+   ══════════════════════════════════════════════════════════════════════════════ */
+
+class Ambience {
+  constructor() { this.ctx = null; this.master = null; this.voices = []; this.on = false; }
+
+  async init() {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) throw new Error('no web audio');
+    this.ctx = new Ctx();
+    this.master = this.ctx.createGain();
+    this.master.gain.value = 0;
+    this.master.connect(this.ctx.destination);
+
+    // A gentle low-pass so sines never sound harsh.
+    this.filter = this.ctx.createBiquadFilter();
+    this.filter.type = 'lowpass';
+    this.filter.frequency.value = 900;
+    this.filter.Q.value = 0.4;
+    this.filter.connect(this.master);
+
+    const freqs = [55, 82.41, 123.47];
+    for (const f of freqs) {
+      const osc = this.ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.value = f;
+      const gain = this.ctx.createGain();
+      gain.gain.value = 0.012;
+      osc.connect(gain).connect(this.filter);
+      osc.start();
+      this.voices.push({ osc, gain });
+    }
+    // Slow LFO on the filter for a breathing quality.
+    const lfo = this.ctx.createOscillator();
+    lfo.frequency.value = 0.055;
+    const lfoGain = this.ctx.createGain();
+    lfoGain.gain.value = 260;
+    lfo.connect(lfoGain).connect(this.filter.frequency);
+    lfo.start();
+  }
+
+  async toggle() {
+    if (!this.ctx) await this.init();
+    this.on = !this.on;
+    if (this.on) { await this.ctx.resume(); this.master.gain.setTargetAtTime(0.55, this.ctx.currentTime, 1.4); }
+    else this.master.gain.setTargetAtTime(0, this.ctx.currentTime, 0.5);
+    return this.on;
+  }
+
+  theme(scene) {
+    if (!this.ctx || !this.on) return;
+    const roots = {
+      origin: 55, departure: 65.41, atlas: 73.42, orrery: 61.74, nebula: 110,
+      horizon: 41.2, galaxies: 82.41, ladder: 92.5, missions: 98, beyond: 55,
+    };
+    const root = roots[scene] ?? 55;
+    const ratios = [1, 1.5, 2.25];
+    this.voices.forEach((voice, i) => {
+      voice.osc.frequency.setTargetAtTime(root * ratios[i] / 2, this.ctx.currentTime, 3);
+    });
+  }
+
+  suspend() { this.ctx?.suspend?.(); }
+}
+
+const ambience = new Ambience();
+
+/* ══════════════════════════════════════════════════════════════════════════════
+   Wiring
+   ══════════════════════════════════════════════════════════════════════════════ */
+
+function setMotion(value) {
+  state.motion = value;
+  stage?.setMotion(value);
+  document.documentElement.classList.toggle('motion-paused', !value);
+  const button = $('#motion-toggle');
+  button.textContent = value ? 'Pause motion' : 'Resume motion';
+  button.setAttribute('aria-pressed', String(!value));
+}
+
+function wireAll() {
+  buildRail();
+  buildAtlasIndex();
+  buildMissions();
+  buildTimeline();
+  buildQuiz();
+  wireOrrery();
+  wireLadder();
+  wirePalette();
+  selectBody('earth');
+  wireDialogs();
+  wireHeroTelemetry();
+
+  addEventListener('scroll', onScroll, { passive: true });
+  addEventListener('resize', () => {
+    stage?.resize();
+    onScroll();
+  });
+  onScroll();
+  updateRail(0);
+
+  // Motion
+  setMotion(state.motion);
+  $('#motion-toggle').addEventListener('click', () => setMotion(!state.motion));
+  matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', (event) => setMotion(!event.matches));
+
+  // Quality
+  $('#quality').addEventListener('change', (event) => stage?.setQuality(event.target.value));
+
+  // Atlas controls
+  const slider = $('#orbit-slider');
+  slider.addEventListener('input', () => {
+    const degrees = Number(slider.value);
+    $('#orbit-output').textContent = `${degrees}°`;
+    const scene = director?.scenes.atlas;
+    if (scene) { scene.rotation = degrees * Math.PI / 180; scene.autoSpin = false; $('#atlas-autospin').setAttribute('aria-pressed', 'false'); }
+  });
+  $('#atlas-autospin').addEventListener('click', (event) => {
+    const scene = director?.scenes.atlas;
+    if (!scene) return;
+    scene.autoSpin = !scene.autoSpin;
+    event.currentTarget.setAttribute('aria-pressed', String(scene.autoSpin));
+  });
+  $('#atlas-compare').addEventListener('click', (event) => {
+    state.compare = !state.compare;
+    event.currentTarget.setAttribute('aria-pressed', String(state.compare));
+    renderCompare();
+  });
+  $('#weight-input').addEventListener('input', (event) => {
+    state.mass = clamp(Number(event.target.value) || 0, 1, 400);
+    updateWeight();
+  });
+
+  // Pointer parallax
+  addEventListener('pointermove', (event) => {
+    if (!stage) return;
+    stage.pointer.x = (event.clientX / innerWidth - 0.5) * 2;
+    stage.pointer.y = (event.clientY / innerHeight - 0.5) * 2;
+  }, { passive: true });
+
+  // FPS readout
+  setInterval(() => {
+    const el = $('#hud-fps');
+    if (el && stage) el.textContent = String(stage.fps);
+  }, 700);
+
+  // Audio
+  const soundButton = $('#sound-toggle');
+  soundButton.addEventListener('click', async () => {
+    try {
+      const on = await ambience.toggle();
+      soundButton.setAttribute('aria-pressed', String(on));
+      state.audio = on;
+      ambience.theme(state.scene);
+    } catch {
+      $('#render-status').textContent = 'Ambient sound is unavailable in this browser.';
+    }
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) ambience.suspend();
+  });
+
+  // Article triggers (delegated so new cards work too)
+  document.addEventListener('click', (event) => {
+    const trigger = event.target.closest('[data-article]');
+    if (!trigger) return;
+    event.preventDefault();
+    openArticle(trigger.dataset.article);
+  });
+}
+
+function renderCompare() {
+  const host = $('#body-extra');
+  if (!state.compare) { selectBody(state.body); return; }
+  const body = bodies[state.body];
+  const maxRadius = 700000; // Sun
+  const earthPct = (bodies.earth.radiusKm / maxRadius) * 100;
+  const thisPct = Math.max(0.4, (body.radiusKm / maxRadius) * 100);
+  host.innerHTML = `
+    <div class="compare-wrap">
+      <p class="eyebrow">TRUE RELATIVE RADIUS</p>
+      <div class="compare-row"><span style="min-width:70px">Earth</span><div class="bar b" style="width:${Math.max(1, earthPct / maxRadius * 100 * 60)}%;min-width:4px"></div><span>${bodies.earth.diameter}</span></div>
+      <div class="compare-row"><span style="min-width:70px">${body.name}</span><div class="bar" style="width:${Math.max(1, thisPct / maxRadius * 100 * 60)}%;min-width:4px"></div><span>${body.diameter}</span></div>
+      <p class="hint">${body.radiusKm > bodies.earth.radiusKm
+        ? `${(body.radiusKm / bodies.earth.radiusKm).toFixed(2)}× Earth's radius.`
+        : `${(bodies.earth.radiusKm / body.radiusKm).toFixed(2)} Earths would fit across it.`}</p>
+    </div>`;
+}
+
+function wireDialogs() {
+  for (const dialog of $$('dialog')) {
+    dialog.addEventListener('click', (event) => {
+      if (event.target.closest('[data-close]')) { dialog.close(); return; }
+      const rect = dialog.getBoundingClientRect();
+      const outside = event.clientX < rect.left || event.clientX > rect.right
+        || event.clientY < rect.top || event.clientY > rect.bottom;
+      if (event.target === dialog && outside) dialog.close();
+    });
+  }
+
+  // Drawer
+  const menu = $('#menu');
+  $('#menu-toggle').addEventListener('click', () => {
+    $('#drawer-nav').innerHTML = chapters.map((chapter) => `
+      <a href="#${chapter.id}"><span class="n">${chapter.n}</span><span class="t">${chapter.label}</span><span class="a">↗</span></a>`).join('');
+    menu.showModal();
+  });
+  menu.addEventListener('click', (event) => {
+    const link = event.target.closest('a[href^="#"]');
+    if (link) menu.close();
+  });
+}
+
+function wireHeroTelemetry() {
+  const paint = () => {
+    const now = new Date();
+    const hours = now.getUTCHours() + now.getUTCMinutes() / 60 + now.getUTCSeconds() / 3600;
+    const lst = ((hours + 0) * 15) % 360; // roughly: GMST per degree of longitude (Greenwich)
+    const au = 1.0000010178; // Earth's mean distance; seasonal variation is ±1.7%
+    const distKm = au * 149597870.7;
+    const tel = {
+      lst: `${lst.toFixed(2)}°`,
+      au: `${au.toFixed(6)} AU`,
+      light: lightTime(distKm),
+    };
+    for (const [key, value] of Object.entries(tel)) {
+      const el = $(`[data-tel="${key}"]`);
+      if (el) el.textContent = value;
+    }
+  };
+  paint();
+  setInterval(paint, 1000);
+}
+
+/* ══════════════════════════════════════════════════════════════════════════════
+   Reveal observer
+   ══════════════════════════════════════════════════════════════════════════════ */
+
+function initReveal() {
+  if (!('IntersectionObserver' in window)) {
+    $$('.reveal').forEach((el) => el.classList.add('visible'));
+    return;
+  }
+  const observer = new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      if (entry.isIntersecting) { entry.target.classList.add('visible'); observer.unobserve(entry.target); }
+    }
+  }, { threshold: 0.12, rootMargin: '0px 0px -8% 0px' });
+  $$('.reveal').forEach((el) => observer.observe(el));
+  // Re-observe content created after boot.
+  new MutationObserver(() => {
+    $$('.reveal:not(.visible)').forEach((el) => observer.observe(el));
+  }).observe(document.body, { childList: true, subtree: true });
+}
+
+/* ══════════════════════════════════════════════════════════════════════════════
+   Chapter-specific scene hooks
+   ══════════════════════════════════════════════════════════════════════════════ */
+
+// Keep audio in step with the chapter.
+function syncTheme() {
+  const scene = chapters[lastChapter]?.scene;
+  if (scene) ambience.theme(scene);
+}
+
+/* ══════════════════════════════════════════════════════════════════════════════
+   Start
+   ══════════════════════════════════════════════════════════════════════════════ */
+
+initReveal();
+init().then(() => {
+  // Deep-link support: index.html#atlas
+  const hash = location.hash.slice(1);
+  if (hash) {
+    const target = document.getElementById(hash);
+    if (target) setTimeout(() => target.scrollIntoView({ behavior: 'auto' }), 900);
+  }
+});
+
+// Keep the theme in sync without threading it through every scroll frame.
+setInterval(syncTheme, 1200);

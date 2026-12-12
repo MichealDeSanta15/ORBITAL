@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#05070c" />
+  <meta name="color-scheme" content="dark" />
+  <title>Credits &amp; sources — ORBITAL</title>
+  <meta name="description"
+    content="Every image, data source and measurement used by ORBITAL, with its origin and licence." />
+  <link rel="icon" href="./assets/favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="./styles/main.css" />
+</head>
+
+<body class="credits-body">
+  <header class="topbar scrolled">
+    <a class="brand" href="index.html" aria-label="ORBITAL home">
+      <span class="brand-glyph" aria-hidden="true">◉</span>
+      <span class="brand-text">ORBITAL</span>
+    </a>
+    <nav class="topnav" aria-label="Sections">
+      <a href="index.html#atlas">Atlas</a>
+      <a href="index.html#orrery">Orrery</a>
+      <a href="explore.html">Free flight</a>
+    </nav>
+    <div class="topbar-actions">
+      <a class="pill" href="index.html">← Story</a>
+    </div>
+  </header>
+
+  <main class="credits">
+    <p class="eyebrow accent">PROVENANCE</p>
+    <h1 class="display md">Nothing here<br />was <em>invented.</em></h1>
+    <p class="body">
+      ORBITAL is an independent, non-commercial project. Every planetary image is a real map produced by a space
+      agency or derived from mission data; every measurement is a published value. Below is where each piece comes
+      from.
+    </p>
+
+    <section aria-labelledby="imagery">
+      <h2 class="credits-h" id="imagery">Planetary imagery</h2>
+      <p class="body small">Textures are stored at 2K in <code>assets/textures/</code>. Solar System Scope imagery is
+        CC-BY 4.0; USGS and NASA imagery is public domain.</p>
+      <div class="table-wrap">
+        <table class="credits-table" id="texture-table">
+          <thead>
+            <tr><th scope="col">File</th><th scope="col">Subject</th><th scope="col">Credit</th><th scope="col">Source</th></tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section aria-labelledby="data">
+      <h2 class="credits-h" id="data">Measurements &amp; data</h2>
+      <ul class="credits-list">
+        <li><b>Planetary physical data</b> <span>NASA Planetary Fact Sheets (NSSDC), JPL Solar System Dynamics.</span></li>
+        <li><b>Orbital elements</b> <span>JPL/Standish Keplerian elements, J2000 epoch. Positions are computed live
+            from these, not animated.</span></li>
+        <li><b>Star catalogue</b> <span>Hipparcos (ESA), via d3-celestial. 5,044 stars brighter than magnitude 6,
+            with B−V colour indices. Public domain.</span></li>
+        <li><b>Earth imagery</b> <span>NASA Blue Marble / VIIRS composite. Cloud and night layers from NASA Earth
+            Observatory.</span></li>
+        <li><b>Voyager telemetry</b> <span>Interpolated from NASA/JPL published distance and velocity
+            figures.</span></li>
+        <li><b>Live data</b> <span>Astronomy Picture of the Day and Near-Earth Object feed via
+            <code>api.nasa.gov</code>; ISS position via <code>wheretheiss.at</code>. All live feeds degrade to
+            bundled content when offline.</span></li>
+      </ul>
+    </section>
+
+    <section aria-labelledby="code">
+      <h2 class="credits-h" id="code">Built with</h2>
+      <ul class="credits-list">
+        <li><b>Three.js r170</b> <span>MIT licence. Rendering, post-processing, shaders.</span></li>
+        <li><b>esbuild</b> <span>MIT licence. Bundling and minification.</span></li>
+        <li><b>Inter, Space Grotesk, Instrument Serif, JetBrains Mono</b> <span>SIL Open Font License 1.1,
+            self-hosted — no requests leave this site for typography.</span></li>
+      </ul>
+    </section>
+
+    <section aria-labelledby="accuracy">
+      <h2 class="credits-h" id="accuracy">On accuracy</h2>
+      <p class="body small">
+        Orbital positions come from a simplified Keplerian model: relative geometry is faithful, but absolute
+        positions drift by a few degrees over the outer planets. Planet sizes in the orrery and in free flight are
+        scaled — real ratios would render most worlds invisible. The black hole is an artistic approximation of
+        gravitational lensing, not a solution of the Einstein field equations. Where a visual effect is not
+        physically exact, the interface says so.
+      </p>
+    </section>
+
+    <footer class="credits-foot">
+      <p class="eyebrow">ORBITAL · AN INDEPENDENT PROJECT</p>
+      <nav>
+        <a href="index.html">Story</a>
+        <a href="explore.html">Free flight</a>
+        <a href="https://science.nasa.gov/" target="_blank" rel="noopener noreferrer">NASA Science ↗</a>
+      </nav>
+    </footer>
+  </main>
+
+  <script type="module">
+    // The texture table is generated from the same manifest the build ships, so
+    // credits can never drift from the files on disk. Built with DOM nodes
+    // rather than innerHTML so manifest strings can never inject markup.
+    const tbody = document.querySelector('#texture-table tbody');
+    const cell = (tag, text) => {
+      const element = document.createElement(tag);
+      element.textContent = text;
+      return element;
+    };
+
+    try {
+      const response = await fetch('./asset-manifest.json');
+      const manifest = await response.json();
+
+      for (const entry of manifest.credits) {
+        const row = document.createElement('tr');
+        const file = cell('td', '');
+        file.append(cell('code', entry.file));
+        row.append(file);
+        row.append(cell('td', entry.file.replace(/\.(jpg|png)$/, '').replace(/_/g, ' ')));
+        row.append(cell('td', entry.credit ?? '—'));
+
+        const source = cell('td', '');
+        if (entry.source) {
+          const link = cell('a', 'original ↗');
+          link.href = entry.source;
+          link.target = '_blank';
+          link.rel = 'noopener noreferrer';
+          source.append(link);
+        } else {
+          source.textContent = '—';
+        }
+        row.append(source);
+        tbody.append(row);
+      }
+    } catch {
+      const row = document.createElement('tr');
+      const message = cell('td', 'Could not load the asset manifest.');
+      message.colSpan = 4;
+      row.append(message);
+      tbody.append(row);
+    }
+  </script>
+</body>
+
+</html>

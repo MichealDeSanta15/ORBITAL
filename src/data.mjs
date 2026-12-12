@@ -1,52 +1,730 @@
-export const planets = {
-  sun: { name: 'Sun', type: 'YELLOW DWARF STAR', description: 'The star at the center of the Solar System. A nearly perfect sphere of hot plasma, generating the energy that sustains life on Earth.', diameter: '1.39 million km', mass: '1.989 × 10³⁰ kg', gravity: '274 m/s²', temperature: '5,500°C (Surface)', atmosphere: 'Hydrogen, Helium', year: '230 million Earth years (Galactic)', distance: '0 km', minerals: 'Hydrogen, Helium, Trace Metals', moons_count: '0', kind: 'sun', colors: ['#f9d71c', '#f9a825', '#e65100'] },
-  mercury: { name: 'Mercury', type: 'TERRESTRIAL / 01', description: 'The smallest planet in our solar system and closest to the Sun—is only slightly larger than Earth\'s Moon.', diameter: '4,879 km', mass: '3.30 × 10²³ kg', gravity: '3.7 m/s²', temperature: '167°C', atmosphere: 'Practically none (Exosphere)', year: '88 Earth days', distance: '57.9 million km', minerals: 'Iron, Silicates', moons_count: '0', kind: 'mercury', colors: ['#9c9c9c', '#686868', '#424242'] },
-  venus: { name: 'Venus', type: 'TERRESTRIAL / 02', description: 'A thick, toxic atmosphere traps heat in a runaway greenhouse effect, making it the hottest planet in our solar system.', diameter: '12,104 km', mass: '4.87 × 10²⁴ kg', gravity: '8.87 m/s²', temperature: '464°C', atmosphere: '96.5% Carbon Dioxide, 3.5% Nitrogen', year: '225 Earth days', distance: '108.2 million km', minerals: 'Basalt, Sulfuric Acid', moons_count: '0', kind: 'venus', colors: ['#e0a96d', '#b57948', '#864f33'] },
-  earth: { name: 'Earth', type: 'TERRESTRIAL / 03', description: 'A living ocean world. The only place in the universe where life is known to exist.', diameter: '12,742 km', mass: '5.97 × 10²⁴ kg', gravity: '9.807 m/s²', temperature: '15°C', atmosphere: '78% Nitrogen, 21% Oxygen, 1% Argon', year: '365.25 days', distance: '149.6 million km', minerals: 'Iron, Oxygen, Silicon, Magnesium', moons_count: '1', kind: 0, colors: ['#092f63', '#406753', '#b5bfa1'] },
-  moon: { name: 'Luna', type: 'NATURAL SATELLITE', description: 'Earth\'s only natural satellite. It is the fifth largest moon in the Solar System.', diameter: '3,474 km', mass: '7.34 × 10²² kg', gravity: '1.62 m/s²', temperature: '-53°C', atmosphere: 'Practically none', year: '27 Earth days', distance: '384,400 km', minerals: 'Helium-3, Titanium, Iron, Aluminum', moons_count: 'Host: Earth', kind: 'moon', colors: ['#cccccc', '#888888', '#444444'] },
-  mars: { name: 'Mars', type: 'TERRESTRIAL / 04', description: 'A world of iron-red deserts, enormous volcanoes, and riverbeds that tell the story of ancient water.', diameter: '6,779 km', mass: '6.42 × 10²³ kg', gravity: '3.71 m/s²', temperature: '-65°C', atmosphere: '95% Carbon Dioxide', year: '687 Earth days', distance: '227.9 million km', minerals: 'Iron Oxide, Magnesium, Aluminum', moons_count: '2', kind: 1, colors: ['#51281f', '#bd7050', '#dfb38b'] },
-  ceres: { name: 'Ceres', type: 'DWARF PLANET', description: 'The largest object in the asteroid belt between Mars and Jupiter and the only dwarf planet in the inner solar system.', diameter: '939 km', mass: '8.95 × 10²⁰ kg', gravity: '0.28 m/s²', temperature: '-105°C', atmosphere: 'Trace water vapor', year: '4.6 Earth years', distance: '413 million km', minerals: 'Water Ice, Carbonates, Clay', moons_count: '0', kind: 'ceres', colors: ['#888888', '#555555', '#333333'] },
-  vesta: { name: 'Vesta', type: 'ASTEROID', description: 'One of the largest objects in the asteroid belt, with a mean diameter of 525 kilometres.', diameter: '525 km', mass: '2.59 × 10²⁰ kg', gravity: '0.25 m/s²', temperature: '-20°C', atmosphere: 'None', year: '3.6 Earth years', distance: '353 million km', minerals: 'Basaltic Rock, Iron, Nickel', moons_count: '0', kind: 'vesta', colors: ['#999999', '#666666', '#444444'] },
-  jupiter: { name: 'Jupiter', type: 'GAS GIANT / 05', description: 'More than twice as massive than the other planets of our solar system combined. The giant planet\'s Great Red Spot is a centuries-old storm.', diameter: '139,820 km', mass: '1.898 × 10²⁷ kg', gravity: '24.79 m/s²', temperature: '-110°C', atmosphere: '89% Hydrogen, 10% Helium', year: '11.9 Earth years', distance: '778.5 million km', minerals: 'Hydrogen, Helium, Ammonia', moons_count: '95', kind: 'jupiter', colors: ['#c3b091', '#8b6951', '#4e342e'] },
-  io: { name: 'Io', type: 'NATURAL SATELLITE', description: 'The most volcanically active body in the solar system, covered in sulfur and silicate rock.', diameter: '3,643 km', mass: '8.93 × 10²² kg', gravity: '1.79 m/s²', temperature: '-130°C', atmosphere: 'Trace Sulfur Dioxide', year: '1.77 Earth days', distance: 'Host: Jupiter', minerals: 'Sulfur, Silicate Rock, Iron', moons_count: '0', kind: 'io', colors: ['#ffcc00', '#ddaa00', '#aa8800'] },
-  europa: { name: 'Europa', type: 'NATURAL SATELLITE', description: 'Thought to have an iron core, a rocky mantle, and an ocean of salty water beneath its icy crust.', diameter: '3,121 km', mass: '4.80 × 10²² kg', gravity: '1.31 m/s²', temperature: '-160°C', atmosphere: 'Trace Oxygen', year: '3.55 Earth days', distance: 'Host: Jupiter', minerals: 'Water Ice, Magnesium Sulfate, Iron', moons_count: '0', kind: 'europa', colors: ['#eeeeee', '#aaaaaa', '#888888'] },
-  ganymede: { name: 'Ganymede', type: 'NATURAL SATELLITE', description: 'The largest and most massive moon of Jupiter and in the Solar System. The only moon known to have a magnetic field.', diameter: '5,268 km', mass: '1.48 × 10²³ kg', gravity: '1.42 m/s²', temperature: '-163°C', atmosphere: 'Trace Oxygen', year: '7.15 Earth days', distance: 'Host: Jupiter', minerals: 'Water Ice, Silicate Rock, Iron', moons_count: '0', kind: 'ganymede', colors: ['#cccccc', '#aaaaaa', '#888888'] },
-  callisto: { name: 'Callisto', type: 'NATURAL SATELLITE', description: 'The most heavily cratered object in the solar system, revealing a surface that is extremely old.', diameter: '4,820 km', mass: '1.07 × 10²³ kg', gravity: '1.23 m/s²', temperature: '-139°C', atmosphere: 'Trace Carbon Dioxide', year: '16.6 Earth days', distance: 'Host: Jupiter', minerals: 'Water Ice, Rock, Ammonia', moons_count: '0', kind: 'callisto', colors: ['#bbbbbb', '#777777', '#444444'] },
-  saturn: { name: 'Saturn', type: 'GAS GIANT / 06', description: 'An immense world wrapped in rings of ice and rock. Its average density is lower than that of water.', diameter: '116,460 km', mass: '5.68 × 10²⁶ kg', gravity: '10.44 m/s²', temperature: '-140°C', atmosphere: '96% Hydrogen, 3% Helium', year: '29.4 Earth years', distance: '1.43 billion km', minerals: 'Hydrogen, Helium, Water Ice', moons_count: '146', kind: 2, colors: ['#6d5943', '#cbb28c', '#e8d9b7'] },
-  titan: { name: 'Titan', type: 'NATURAL SATELLITE', description: 'Saturn\'s largest moon, and the only moon in our solar system with a dense atmosphere and liquid rivers of methane.', diameter: '5,149 km', mass: '1.34 × 10²³ kg', gravity: '1.35 m/s²', temperature: '-179°C', atmosphere: '95% Nitrogen, 5% Methane', year: '15.9 Earth days', distance: 'Host: Saturn', minerals: 'Liquid Methane, Water Ice, Hydrocarbons', moons_count: '0', kind: 'titan', colors: ['#eebbaa', '#cc9977', '#aa7755'] },
-  enceladus: { name: 'Enceladus', type: 'NATURAL SATELLITE', description: 'A small icy moon with geysers shooting water vapor and ice particles into space from an underground ocean.', diameter: '504 km', mass: '1.08 × 10²⁰ kg', gravity: '0.11 m/s²', temperature: '-201°C', atmosphere: 'Trace Water Vapor', year: '1.37 Earth days', distance: 'Host: Saturn', minerals: 'Water Ice, Organic Compounds, Salts', moons_count: '0', kind: 'enceladus', colors: ['#ffffff', '#eeeeee', '#cccccc'] },
-  uranus: { name: 'Uranus', type: 'ICE GIANT / 07', description: 'An ice giant that rotates on its side. It has a blue-green color due to methane gas in its atmosphere.', diameter: '50,724 km', mass: '8.68 × 10²⁵ kg', gravity: '8.69 m/s²', temperature: '-195°C', atmosphere: '83% Hydrogen, 15% Helium, 2% Methane', year: '84 Earth years', distance: '2.87 billion km', minerals: 'Water, Ammonia, Methane', moons_count: '28', kind: 'uranus', colors: ['#9db4c0', '#5c8397', '#2a4b5c'] },
-  neptune: { name: 'Neptune', type: 'ICE GIANT / 08', description: 'Cold, remote, and astonishingly dynamic. Powerful winds sweep through this distant ice giant’s atmosphere.', diameter: '49,244 km', mass: '1.02 × 10²⁶ kg', gravity: '11.15 m/s²', temperature: '-200°C', atmosphere: '80% Hydrogen, 19% Helium, 1% Methane', year: '164.8 Earth years', distance: '4.50 billion km', minerals: 'Water, Ammonia, Methane', moons_count: '16', kind: 3, colors: ['#13384b', '#508597', '#a1bec7'] },
-  pluto: { name: 'Pluto', type: 'DWARF PLANET', description: 'A complex and mysterious world with mountains, valleys, plains, and craters. Long considered the ninth planet.', diameter: '2,376 km', mass: '1.30 × 10²² kg', gravity: '0.62 m/s²', temperature: '-225°C', atmosphere: 'Trace Nitrogen, Methane, Carbon Monoxide', year: '248 Earth years', distance: '5.9 billion km', minerals: 'Nitrogen Ice, Methane, Carbon Monoxide', moons_count: '5', kind: 'pluto', colors: ['#b49b82', '#7a6452', '#3e322a'] },
-  eris: { name: 'Eris', type: 'DWARF PLANET', description: 'One of the largest known dwarf planets in our solar system, located beyond the Kuiper Belt.', diameter: '2,326 km', mass: '1.66 × 10²² kg', gravity: '0.82 m/s²', temperature: '-231°C', atmosphere: 'Trace Methane', year: '558 Earth years', distance: '10.1 billion km', minerals: 'Methane Ice, Tholin, Rock', moons_count: '1', kind: 'eris', colors: ['#dddddd', '#aaaaaa', '#888888'] },
-  makemake: { name: 'Makemake', type: 'DWARF PLANET', description: 'A dwarf planet in the Kuiper belt, slightly smaller than Pluto, with a highly reflective surface.', diameter: '1,430 km', mass: '3.1 × 10²¹ kg', gravity: '0.4 m/s²', temperature: '-239°C', atmosphere: 'Transient Nitrogen/Methane', year: '305 Earth years', distance: '6.8 billion km', minerals: 'Methane Ice, Ethane Ice, Tholin', moons_count: '1', kind: 'makemake', colors: ['#d19a71', '#9a6b4a', '#543b2b'] },
-  haumea: { name: 'Haumea', type: 'DWARF PLANET', description: 'An elongated dwarf planet rapidly spinning in the Kuiper belt, uniquely shaped like an American football.', diameter: '1,632 km', mass: '4.0 × 10²¹ kg', gravity: '0.6 m/s²', temperature: '-241°C', atmosphere: 'None', year: '284 Earth years', distance: '6.4 billion km', minerals: 'Water Ice, Olivine, Basalt', moons_count: '2', kind: 'haumea', colors: ['#e2e2e2', '#b7b7b7', '#737373'] },
-  sirius: { name: 'Sirius', type: 'MAIN SEQUENCE STAR', description: 'The brightest star in Earth\'s night sky. A binary star system located in the constellation Canis Major.', diameter: '2.38 million km', mass: '4.02 × 10³⁰ kg', gravity: '10,700 m/s²', temperature: '9,940°C', atmosphere: 'Plasma', year: '50.1 Earth years (Orbit)', distance: '8.6 light-years', minerals: 'Hydrogen, Helium, Iron', moons_count: '0', kind: 'star_blue', colors: ['#aaccff', '#eef5ff', '#ffffff'] },
-  alpha_centauri: { name: 'Alpha Centauri', type: 'STAR SYSTEM', description: 'The closest star system to the Solar System. It consists of three stars: Rigil Kentaurus, Toliman, and Proxima Centauri.', diameter: '1.7 million km', mass: '2.18 × 10³⁰ kg', gravity: '27,000 m/s²', temperature: '5,500°C', atmosphere: 'Plasma', year: '79.9 Earth years (Orbit)', distance: '4.37 light-years', minerals: 'Hydrogen, Helium', moons_count: '0', kind: 'star_yellow', colors: ['#ffe4b5', '#ffd700', '#ff8c00'] },
-  betelgeuse: { name: 'Betelgeuse', type: 'RED SUPERGIANT', description: 'One of the largest visible stars, nearing the end of its life. It will eventually explode as a supernova.', diameter: '1.2 billion km', mass: '3.3 × 10³¹ kg', gravity: '0.002 m/s²', temperature: '3,300°C', atmosphere: 'Plasma', year: 'Galactic orbit', distance: '642 light-years', minerals: 'Hydrogen, Helium, Carbon', moons_count: '0', kind: 'star_red', colors: ['#ff4500', '#cc3300', '#ff6600'] },
-  uy_scuti: { name: 'UY Scuti', type: 'RED HYPERGIANT', description: 'One of the largest known stars in the universe. If placed at the center of our Solar System, it would swallow Jupiter.', diameter: '2.37 billion km', mass: '1.4 × 10³¹ kg', gravity: '0.0003 m/s²', temperature: '3,090°C', atmosphere: 'Plasma', year: 'Galactic orbit', distance: '9,500 light-years', minerals: 'Hydrogen, Helium', moons_count: '0', kind: 'star_red', colors: ['#8b0000', '#ff0000', '#cc0000'] },
-  rigel: { name: 'Rigel', type: 'BLUE SUPERGIANT', description: 'A luminous blue supergiant star in the Orion constellation, thousands of times brighter than the Sun.', diameter: '110 million km', mass: '4.2 × 10³¹ kg', gravity: '1.3 m/s²', temperature: '11,800°C', atmosphere: 'Plasma', year: 'Galactic orbit', distance: '860 light-years', minerals: 'Hydrogen, Helium', moons_count: '0', kind: 'star_blue', colors: ['#6699ff', '#99ccff', '#ffffff'] },
-  proxima_b: { name: 'Proxima Centauri b', type: 'EXOPLANET', description: 'An Earth-sized exoplanet in the habitable zone of the closest star to our Solar System.', diameter: '~13,000 km', mass: '1.17 Earth masses', gravity: 'Unknown', temperature: '-39°C', atmosphere: 'Unknown', year: '11.2 Earth days', distance: '4.24 light-years', minerals: 'Rock, Unknown', moons_count: '0', kind: 'proxima_b', colors: ['#4b5320', '#556b2f', '#8fbc8f'] },
-  trappist_1e: { name: 'TRAPPIST-1e', type: 'EXOPLANET', description: 'An Earth-sized exoplanet in a system with seven rocky worlds. Highly likely to support liquid water.', diameter: '11,600 km', mass: '0.69 Earth masses', gravity: '~9 m/s²', temperature: '-22°C', atmosphere: 'Unknown', year: '6.1 Earth days', distance: '39 light-years', minerals: 'Rock, Water Ice', moons_count: '0', kind: 'trappist_1e', colors: ['#4682b4', '#5f9ea0', '#add8e6'] },
-  kepler_186f: { name: 'Kepler-186f', type: 'EXOPLANET', description: 'The first Earth-sized exoplanet discovered in the habitable zone of another star.', diameter: '14,900 km', mass: '~1.4 Earth masses', gravity: 'Unknown', temperature: '-85°C', atmosphere: 'Unknown', year: '130 Earth days', distance: '582 light-years', minerals: 'Rock, Water Ice', moons_count: '0', kind: 'kepler_186f', colors: ['#c2b280', '#e3a857', '#8b4513'] },
-  cancri_55_e: { name: '55 Cancri e', type: 'EXOPLANET', description: 'A super-Earth known as the "Diamond Planet". It orbits extremely close to its star, creating oceans of lava.', diameter: '24,000 km', mass: '8.08 Earth masses', gravity: '21.5 m/s²', temperature: '2,400°C', atmosphere: 'Silicate vapor', year: '18 Earth hours', distance: '41 light-years', minerals: 'Carbon, Diamond, Lava', moons_count: '0', kind: 'cancri_55_e', colors: ['#ff4500', '#b22222', '#8b0000'] },
-  sagittarius_a: { name: 'Sagittarius A*', type: 'SUPERMASSIVE BLACK HOLE', description: 'The gravitational anchor of the Milky Way galaxy. It devours light and matter through an intense accretion disk.', diameter: '44 million km (Event Horizon)', mass: '4.1 million Solar masses', gravity: 'Infinite (Singularity)', temperature: 'Billions °C (Accretion Disk)', atmosphere: 'None', year: 'Center of the Milky Way', distance: '26,670 light-years', minerals: 'Singularity', moons_count: '0', kind: 'black_hole', colors: ['#000000', '#ff6600', '#cc3300'] },
-  solar_system: { name: 'The Solar System', type: 'STAR SYSTEM', description: 'Our home system, containing the Sun, eight planets, dwarf planets, and countless small bodies.', diameter: '287 billion km', mass: '1.0014 Solar masses', gravity: 'Varies', temperature: 'Varies', atmosphere: 'Varies', year: '230M Galactic years', distance: '0 km', minerals: 'Everything', moons_count: '290+', kind: 'system', colors: [] },
-  milky_way: { name: 'The Milky Way', type: 'SPIRAL GALAXY', description: 'Our home galaxy. A barred spiral galaxy containing 100 to 400 billion stars and at least that many planets.', diameter: '100,000 light-years', mass: '1.5 trillion Solar masses', gravity: 'Galactic', temperature: 'Varies', atmosphere: 'Interstellar Medium', year: '250 million Earth years (Rotation)', distance: '0 light-years', minerals: 'Everything', moons_count: 'Unknown', kind: 'galaxy', colors: ['#ffffff', '#aaccff', '#ffccaa'] }
+/**
+ * ORBITAL v2 — the data model.
+ *
+ * Everything factual here is sourced from NASA / JPL / IAU published values and
+ * kept in SI-ish units, then formatted for display. Physical radii, orbital
+ * periods (days), axial tilt (deg) and Keplerian elements are used directly by
+ * the renderer, so they must stay numeric.
+ */
+
+/* ────────────────────────────────────────────────────────────────────────────
+   Body catalogue
+   radius  : mean radius, km
+   day     : sidereal rotation period, hours (negative = retrograde)
+   tilt    : axial obliquity, degrees
+   a       : semi-major axis, AU (0 for non-orbiting)
+   period  : orbital period, Earth years
+   ecc/inc : eccentricity, inclination to ecliptic (deg)
+   ──────────────────────────────────────────────────────────────────────────── */
+
+const raw = [
+  {
+    id: 'sun', name: 'Sun', symbol: '☉', group: 'star', kind: 'star',
+    type: 'G2V MAIN-SEQUENCE STAR', tagline: 'The engine of everything.',
+    blurb: 'A 4.6-billion-year-old sphere of plasma holding 99.86% of the Solar System’s mass. Every second it fuses 600 million tonnes of hydrogen into helium, and the light now reaching your screen left its surface eight minutes ago.',
+    radius: 696340, mass: '1.989 × 10³⁰ kg', gravity: 274, temp: 5500,
+    atmosphere: '73% Hydrogen, 25% Helium, 2% heavier elements',
+    moonCount: 0, day: 609.12, tilt: 7.25, a: 0, period: 0,
+    palette: ['#fff3c4', '#ffb03a', '#ff5e1f'],
+    facts: [
+      ['Surface temperature', '5,505 °C'],
+      ['Core temperature', '15,000,000 °C'],
+      ['Energy output', '3.83 × 10²⁶ W'],
+      ['Light travel to Earth', '8 min 20 s'],
+    ],
+    texture: 'sun.jpg', emissive: true,
+  },
+  {
+    id: 'mercury', name: 'Mercury', symbol: '☿', group: 'planet', kind: 'rocky',
+    type: 'TERRESTRIAL PLANET · 01', tagline: 'A world of iron and extremes.',
+    blurb: 'The smallest planet and the fastest, circling the Sun every 88 days. With almost no atmosphere to hold heat, its surface swings from 430 °C in daylight to −180 °C at night — the widest range of any planet.',
+    radius: 2439.7, mass: '3.30 × 10²³ kg', gravity: 3.7, temp: 167,
+    atmosphere: 'Exosphere: oxygen, sodium, hydrogen, helium, potassium',
+    moonCount: 0, day: 4222.6, tilt: 0.034, a: 0.3871, period: 0.2408, ecc: 0.2056, inc: 7.005,
+    palette: ['#d8cfc4', '#8f8377', '#4a4038'],
+    facts: [
+      ['Solar day', '176 Earth days'],
+      ['Orbital speed', '47.4 km/s — the fastest planet'],
+      ['Largest crater', 'Caloris Basin, 1,550 km across'],
+      ['Visits', 'Mariner 10 · MESSENGER · BepiColombo'],
+    ],
+    texture: 'mercury.jpg',
+  },
+  {
+    id: 'venus', name: 'Venus', symbol: '♀', group: 'planet', kind: 'rocky',
+    type: 'TERRESTRIAL PLANET · 02', tagline: 'Earth’s twin, gone wrong.',
+    blurb: 'Nearly Earth’s size, and the hottest planet in the Solar System. A runaway greenhouse effect under a 92-bar carbon-dioxide atmosphere keeps the surface at 464 °C — hot enough to melt lead — while sulphuric-acid clouds hide it from view.',
+    radius: 6051.8, mass: '4.87 × 10²⁴ kg', gravity: 8.87, temp: 464,
+    atmosphere: '96.5% Carbon dioxide, 3.5% Nitrogen, sulphuric-acid clouds',
+    moonCount: 0, day: -5832.5, tilt: 177.36, a: 0.7233, period: 0.6152, ecc: 0.0068, inc: 3.395,
+    palette: ['#f5e0b5', '#c8a165', '#7a5a35'],
+    facts: [
+      ['Surface pressure', '92 × Earth’s'],
+      ['Rotation', 'Retrograde — the Sun rises in the west'],
+      ['Day vs year', 'One day lasts longer than one year'],
+      ['Visits', 'Venera · Magellan · Akatsuki'],
+    ],
+    texture: 'venus_surface.jpg', clouds: 'venus_atmosphere.jpg',
+  },
+  {
+    id: 'earth', name: 'Earth', symbol: '⊕', group: 'planet', kind: 'terrestrial',
+    type: 'TERRESTRIAL PLANET · 03', tagline: 'The only known inhabited world.',
+    blurb: 'Liquid water, a protective magnetic field, plate tectonics and an oxygen atmosphere — a combination no other world is known to share. Every person who has ever lived did so on this 12,742 km sphere.',
+    radius: 6371, mass: '5.972 × 10²⁴ kg', gravity: 9.807, temp: 15,
+    atmosphere: '78% Nitrogen, 21% Oxygen, 1% Argon',
+    moonCount: 1, day: 23.934, tilt: 23.44, a: 1, period: 1, ecc: 0.0167, inc: 0,
+    palette: ['#0b2f63', '#2b6f4e', '#c9d6bd'],
+    facts: [
+      ['Ocean coverage', '71% of the surface'],
+      ['Atmosphere', '1 bar at sea level'],
+      ['Magnetic field', 'Generated by a liquid iron dynamo'],
+      ['Age', '4.54 billion years'],
+    ],
+    texture: 'earth_day.jpg', clouds: 'earth_clouds.jpg', night: 'earth_night.jpg',
+    bump: 'earth_bump.jpg', atmosphereColor: '#5aa9ff', atmoStrength: 1,
+  },
+  {
+    id: 'moon', name: 'Moon', symbol: '☾', group: 'moon', kind: 'rocky',
+    type: 'NATURAL SATELLITE OF EARTH', tagline: 'Tidally locked companion.',
+    blurb: 'Born from a giant impact 4.5 billion years ago, the Moon stabilises Earth’s axial tilt and drives its tides. It always shows the same face, and it is drifting away from us at 3.8 cm per year.',
+    radius: 1737.4, mass: '7.342 × 10²² kg', gravity: 1.62, temp: -20,
+    atmosphere: 'Effectively none (exosphere)',
+    moonCount: 0, day: 655.7, tilt: 6.68, a: 0.00257, period: 0.0748, ecc: 0.0549, inc: 5.145,
+    parent: 'earth',
+    palette: ['#d9d9d6', '#9b9b96', '#4b4b47'],
+    facts: [
+      ['Distance', '384,400 km average'],
+      ['Recession', '3.8 cm further away each year'],
+      ['Surface gravity', '16.6% of Earth’s'],
+      ['Visited by', '12 humans, 1969–1972'],
+    ],
+    texture: 'moon.jpg', bump: 'moon_bump.jpg',
+  },
+  {
+    id: 'mars', name: 'Mars', symbol: '♂', group: 'planet', kind: 'rocky',
+    type: 'TERRESTRIAL PLANET · 04', tagline: 'A cold desert with a wet past.',
+    blurb: 'Iron-oxide dust gives Mars its colour. Dry riverbeds, deltas and layered sediments record a warmer, wetter past — which is why it is the most intensively explored world after our own.',
+    radius: 3389.5, mass: '6.417 × 10²³ kg', gravity: 3.71, temp: -65,
+    atmosphere: '95% Carbon dioxide, 2.6% Nitrogen, 1.9% Argon',
+    moonCount: 2, day: 24.623, tilt: 25.19, a: 1.5237, period: 1.8808, ecc: 0.0934, inc: 1.85,
+    palette: ['#c1440e', '#a0522d', '#3b1d0f'],
+    facts: [
+      ['Olympus Mons', '21.9 km high — tallest volcano known'],
+      ['Valles Marineris', '4,000 km long canyon system'],
+      ['Day length', '24 h 37 m'],
+      ['Rovers', 'Sojourner · Spirit · Opportunity · Curiosity · Perseverance'],
+    ],
+    texture: 'mars.jpg', bump: 'mars_bump.jpg',
+  },
+  {
+    id: 'ceres', name: 'Ceres', symbol: '⚳', group: 'dwarf', kind: 'ice',
+    type: 'DWARF PLANET · ASTEROID BELT', tagline: 'The belt’s buried ocean world.',
+    blurb: 'The largest object in the asteroid belt and the only dwarf planet inside Neptune’s orbit. Bright salt deposits in Occator Crater hint at briny water moving beneath its crust.',
+    radius: 469.7, mass: '9.38 × 10²⁰ kg', gravity: 0.28, temp: -105,
+    atmosphere: 'Transient water vapour',
+    moonCount: 0, day: 9.074, tilt: 4, a: 2.77, period: 4.6, ecc: 0.0758, inc: 10.59,
+    palette: ['#b9b6b0', '#7d7a75', '#3f3d3a'],
+    facts: [
+      ['Discovered', '1801 — the first asteroid ever found'],
+      ['Composition', 'Rocky core, icy mantle'],
+      ['Bright spots', 'Sodium carbonate salts'],
+      ['Visited by', 'Dawn, 2015–2018'],
+    ],
+    texture: 'ceres.jpg',
+  },
+  {
+    id: 'vesta', name: 'Vesta', symbol: '⚶', group: 'dwarf', kind: 'rocky',
+    type: 'PROTOPLANET · ASTEROID BELT', tagline: 'A survivor of the early Solar System.',
+    blurb: 'Vesta is a differentiated protoplanet — it has an iron core and a basaltic crust, like a small planet. A colossal impact carved the 500 km Rheasilvia basin at its south pole.',
+    radius: 262.7, mass: '2.59 × 10²⁰ kg', gravity: 0.22, temp: -20,
+    atmosphere: 'None',
+    moonCount: 0, day: 5.342, tilt: 29, a: 2.36, period: 3.63, ecc: 0.0887, inc: 7.14,
+    palette: ['#c9c2b6', '#8b8579', '#46423b'],
+    facts: [
+      ['Title', 'Second-most massive asteroid'],
+      ['Rheasilvia', 'Impact basin 500 km across'],
+      ['Source of', 'HED meteorites found on Earth'],
+      ['Visited by', 'Dawn, 2011–2012'],
+    ],
+    texture: 'vesta.jpg',
+  },
+  {
+    id: 'jupiter', name: 'Jupiter', symbol: '♃', group: 'planet', kind: 'gas',
+    type: 'GAS GIANT · 05', tagline: 'A failed star with a storm older than telescopes.',
+    blurb: 'Jupiter is more massive than every other planet combined. Its banded clouds are the visible top of a hydrogen-helium interior, and its Great Red Spot is a storm that has raged for centuries.',
+    radius: 69911, mass: '1.898 × 10²⁷ kg', gravity: 24.79, temp: -110,
+    atmosphere: '89% Hydrogen, 10% Helium, traces of methane and ammonia',
+    moonCount: 95, day: 9.925, tilt: 3.13, a: 5.2044, period: 11.862, ecc: 0.0489, inc: 1.303,
+    palette: ['#d8c7a8', '#b08258', '#4a3320'],
+    facts: [
+      ['Great Red Spot', 'A storm wider than Earth'],
+      ['Magnetic field', '20,000 × stronger than Earth’s'],
+      ['Moons', '95 confirmed, incl. the four Galilean moons'],
+      ['Visited by', 'Pioneer · Voyager · Galileo · Juno · JUICE'],
+    ],
+    texture: 'jupiter.jpg', atmosphereColor: '#c9a678', atmoStrength: .45,
+  },
+  {
+    id: 'io', name: 'Io', symbol: '•', group: 'moon', kind: 'volcanic',
+    type: 'GALILEAN MOON OF JUPITER', tagline: 'The most volcanic place we know.',
+    blurb: 'Tidal flexing from Jupiter kneads Io’s interior, driving more than 400 active volcanoes. Plumes rise hundreds of kilometres, painting the surface in sulphur yellows and reds.',
+    radius: 1821.6, mass: '8.932 × 10²² kg', gravity: 1.796, temp: -143,
+    atmosphere: 'Thin sulphur-dioxide envelope',
+    moonCount: 0, day: 42.46, tilt: 0, a: 0.00282, period: 0.00484, parent: 'jupiter',
+    palette: ['#ffe066', '#e0a21c', '#7a4d0b'],
+    facts: [
+      ['Active volcanoes', '400+, some 300 km tall plumes'],
+      ['Orbital period', '1.77 days'],
+      ['Tidal heating', 'Driven by Jupiter and Europa resonance'],
+      ['Visited by', 'Voyager · Galileo · Juno'],
+    ],
+    texture: 'io.jpg',
+  },
+  {
+    id: 'europa', name: 'Europa', symbol: '•', group: 'moon', kind: 'ice',
+    type: 'GALILEAN MOON OF JUPITER', tagline: 'An ocean under a cracked shell.',
+    blurb: 'Beneath 15–25 km of ice lies a global salt-water ocean holding perhaps twice the water of all Earth’s oceans. It is one of the most promising places to look for life beyond Earth.',
+    radius: 1560.8, mass: '4.800 × 10²² kg', gravity: 1.314, temp: -160,
+    atmosphere: 'Trace oxygen',
+    moonCount: 0, day: 85.23, tilt: 0.1, a: 0.00449, period: 0.00972, parent: 'jupiter',
+    palette: ['#f2efe6', '#c9b79c', '#8a7359'],
+    facts: [
+      ['Ice shell', '15–25 km thick'],
+      ['Ocean depth', '60–150 km'],
+      ['Surface age', '40–90 million years — young'],
+      ['Upcoming', 'Europa Clipper, launched 2024'],
+    ],
+    texture: 'europa.jpg',
+  },
+  {
+    id: 'ganymede', name: 'Ganymede', symbol: '•', group: 'moon', kind: 'ice',
+    type: 'GALILEAN MOON OF JUPITER', tagline: 'The largest moon in the Solar System.',
+    blurb: 'Larger than Mercury, Ganymede is the only moon known to generate its own magnetic field. It too hides a subsurface ocean beneath a crust of ice and rock.',
+    radius: 2634.1, mass: '1.482 × 10²³ kg', gravity: 1.428, temp: -163,
+    atmosphere: 'Trace oxygen',
+    moonCount: 0, day: 171.71, tilt: 0.33, a: 0.00716, period: 0.01959, parent: 'jupiter',
+    palette: ['#cfc9be', '#9c9488', '#5a544b'],
+    facts: [
+      ['Diameter', '5,268 km — bigger than Mercury'],
+      ['Magnetic field', 'Intrinsic, aurora confirmed'],
+      ['Ocean', 'Buried under ~150 km of ice'],
+      ['Upcoming', 'ESA JUICE, arrival 2034'],
+    ],
+    texture: 'ganymede.jpg',
+  },
+  {
+    id: 'callisto', name: 'Callisto', symbol: '•', group: 'moon', kind: 'rocky',
+    type: 'GALILEAN MOON OF JUPITER', tagline: 'The most cratered world known.',
+    blurb: 'Callisto’s ancient, battered surface has recorded four billion years of impacts almost unchanged. Far from Jupiter’s radiation belts, it is often proposed as a future base.',
+    radius: 2410.3, mass: '1.076 × 10²³ kg', gravity: 1.235, temp: -139,
+    atmosphere: 'Thin carbon-dioxide envelope',
+    moonCount: 0, day: 400.54, tilt: 0, a: 0.01259, period: 0.04569, parent: 'jupiter',
+    palette: ['#cdc7bb', '#8f887c', '#4e4840'],
+    facts: [
+      ['Surface age', '~4 billion years'],
+      ['Crater density', 'Highest in the Solar System'],
+      ['Radiation', 'Lowest of the Galilean moons'],
+      ['Ocean', 'Possible, deep beneath the ice'],
+    ],
+    texture: 'callisto.jpg',
+  },
+  {
+    id: 'saturn', name: 'Saturn', symbol: '♄', group: 'planet', kind: 'gas',
+    type: 'GAS GIANT · 06', tagline: 'The Solar System’s jewel.',
+    blurb: 'Saturn’s rings span 280,000 km yet are often less than 10 m thick — countless chunks of water ice in orbit. The planet itself is less dense than water, and its polar hexagon has no known twin.',
+    radius: 58232, mass: '5.683 × 10²⁶ kg', gravity: 10.44, temp: -140,
+    atmosphere: '96% Hydrogen, 3% Helium, traces of methane',
+    moonCount: 274, day: 10.656, tilt: 26.73, a: 9.5826, period: 29.457, ecc: 0.0565, inc: 2.485,
+    palette: ['#e8d9b7', '#cbb28c', '#6d5943'],
+    facts: [
+      ['Rings', '280,000 km wide, ~10 m thin'],
+      ['Density', '0.687 g/cm³ — floats in water'],
+      ['Moons', '274 confirmed, the most of any planet'],
+      ['Visited by', 'Pioneer 11 · Voyager · Cassini-Huygens'],
+    ],
+    texture: 'saturn.jpg', ring: 'saturn_ring.png', atmosphereColor: '#e6d3a8', atmoStrength: .6,
+  },
+  {
+    id: 'titan', name: 'Titan', symbol: '•', group: 'moon', kind: 'ice',
+    type: 'MOON OF SATURN', tagline: 'The only moon with a thick sky.',
+    blurb: 'Titan has a nitrogen atmosphere thicker than Earth’s, and a weather cycle of methane rain, rivers and lakes. It is the only other world where liquid is known to pool on the surface.',
+    radius: 2574.7, mass: '1.345 × 10²³ kg', gravity: 1.352, temp: -179,
+    atmosphere: '95% Nitrogen, 5% Methane, organic haze',
+    moonCount: 0, day: 382.68, tilt: 0.3, a: 0.00817, period: 0.04365, parent: 'saturn',
+    palette: ['#e8b986', '#c08a4e', '#6b4423'],
+    facts: [
+      ['Atmosphere', '1.45 bar — thicker than Earth’s'],
+      ['Lakes', 'Methane and ethane, near the poles'],
+      ['Huygens', 'Landed 14 January 2005'],
+      ['Upcoming', 'NASA Dragonfly rotorcraft, 2034'],
+    ],
+    texture: 'titan.jpg', atmosphereColor: '#d99a4e', atmoStrength: 1,
+  },
+  {
+    id: 'enceladus', name: 'Enceladus', symbol: '•', group: 'moon', kind: 'ice',
+    type: 'MOON OF SATURN', tagline: 'A geyser world at Saturn’s rings.',
+    blurb: 'From fractures at its south pole, Enceladus jets water vapour and ice into space, feeding Saturn’s E ring. Cassini flew through the plumes and detected salts and organic molecules.',
+    radius: 252.1, mass: '1.080 × 10²⁰ kg', gravity: 0.113, temp: -201,
+    atmosphere: 'Trace water vapour',
+    moonCount: 0, day: 32.9, tilt: 0, a: 0.00159, period: 0.00366, parent: 'saturn',
+    palette: ['#ffffff', '#e2edf2', '#9fb4bf'],
+    facts: [
+      ['Plumes', 'Over 100 geysers at the south pole'],
+      ['Ocean', 'Global, beneath 5–20 km of ice'],
+      ['Albedo', '0.99 — the most reflective body known'],
+      ['Visited by', 'Cassini, 2005–2015'],
+    ],
+    texture: 'enceladus.jpg',
+  },
+  {
+    id: 'uranus', name: 'Uranus', symbol: '♅', group: 'planet', kind: 'ice',
+    type: 'ICE GIANT · 07', tagline: 'The planet that rolls.',
+    blurb: 'Uranus orbits tipped over on its side, probably after a colossal collision. Each pole sees 42 years of sunlight followed by 42 years of darkness, and methane in its atmosphere gives it a pale cyan hue.',
+    radius: 25362, mass: '8.681 × 10²⁵ kg', gravity: 8.69, temp: -195,
+    atmosphere: '83% Hydrogen, 15% Helium, 2.3% Methane',
+    moonCount: 28, day: -17.24, tilt: 97.77, a: 19.2184, period: 84.011, ecc: 0.0457, inc: 0.773,
+    palette: ['#bfe9f0', '#8fd3dd', '#4d8b99'],
+    facts: [
+      ['Axial tilt', '97.8° — nearly on its side'],
+      ['Coldest atmosphere', '−224 °C, colder than Neptune'],
+      ['Rings', '13 narrow, dark rings'],
+      ['Visited by', 'Voyager 2 only, 1986'],
+    ],
+    texture: 'uranus.jpg', atmosphereColor: '#9fe3ee', atmoStrength: .8,
+  },
+  {
+    id: 'neptune', name: 'Neptune', symbol: '♆', group: 'planet', kind: 'ice',
+    type: 'ICE GIANT · 08', tagline: 'Winds at the edge of the map.',
+    blurb: 'The most distant planet, found by mathematics before it was seen. Supersonic winds reach 2,100 km/h, and its Great Dark Spot appeared and vanished within a few years.',
+    radius: 24622, mass: '1.024 × 10²⁶ kg', gravity: 11.15, temp: -200,
+    atmosphere: '80% Hydrogen, 19% Helium, 1.5% Methane',
+    moonCount: 16, day: 16.11, tilt: 28.32, a: 30.11, period: 164.79, ecc: 0.0113, inc: 1.77,
+    palette: ['#3b6fd4', '#2a4fa8', '#132a5e'],
+    facts: [
+      ['Fastest winds', '2,100 km/h'],
+      ['Discovered', '1846, from predicted position'],
+      ['Year', '164.8 Earth years'],
+      ['Visited by', 'Voyager 2 only, 1989'],
+    ],
+    texture: 'neptune.jpg', atmosphereColor: '#5b8de8', atmoStrength: .9,
+  },
+  {
+    id: 'pluto', name: 'Pluto', symbol: '♇', group: 'dwarf', kind: 'ice',
+    type: 'DWARF PLANET · KUIPER BELT', tagline: 'A geologically living small world.',
+    blurb: 'New Horizons revealed nitrogen-ice glaciers flowing across Sputnik Planitia and 3,500 m mountains of water ice. Pluto is far more active than its size and distance suggest.',
+    radius: 1188.3, mass: '1.303 × 10²² kg', gravity: 0.62, temp: -229,
+    atmosphere: 'Thin nitrogen, methane, carbon monoxide',
+    moonCount: 5, day: -153.29, tilt: 122.53, a: 39.48, period: 247.94, ecc: 0.2488, inc: 17.16,
+    palette: ['#e6d5bf', '#b39b7d', '#5a4a37'],
+    facts: [
+      ['Sputnik Planitia', '1,000 km nitrogen-ice glacier'],
+      ['Largest moon', 'Charon — half Pluto’s diameter'],
+      ['Reclassified', 'Dwarf planet since 2006'],
+      ['Visited by', 'New Horizons, July 2015'],
+    ],
+    texture: 'pluto.jpg',
+  },
+  {
+    id: 'eris', name: 'Eris', symbol: '⯰', group: 'dwarf', kind: 'ice',
+    type: 'DWARF PLANET · SCATTERED DISC', tagline: 'The world that demoted Pluto.',
+    blurb: 'More massive than Pluto and three times farther out on average, Eris forced astronomers to define “planet” precisely — and Pluto did not fit. Its surface is a shell of frozen methane.',
+    radius: 1163, mass: '1.66 × 10²² kg', gravity: 0.82, temp: -231,
+    atmosphere: 'Transient methane frost',
+    moonCount: 1, day: 3792, tilt: 78, a: 67.78, period: 559.07, ecc: 0.44, inc: 44.04,
+    palette: ['#f0f0ec', '#c4c4bf', '#7c7c77'],
+    facts: [
+      ['Discovered', '2005, by Brown, Trujillo & Rabinowitz'],
+      ['Moon', 'Dysnomia'],
+      ['Distance', 'Up to 97 AU from the Sun'],
+      ['Albedo', '0.96 — extremely reflective'],
+    ],
+    texture: 'eris.jpg',
+  },
+  {
+    id: 'haumea', name: 'Haumea', symbol: '⯱', group: 'dwarf', kind: 'ice',
+    type: 'DWARF PLANET · KUIPER BELT', tagline: 'The fastest-spinning large body.',
+    blurb: 'Haumea completes a rotation in under four hours — fast enough to stretch it into an ellipsoid twice as long as it is wide. It has a ring and two moons, and a surface of crystalline water ice.',
+    radius: 780, mass: '4.006 × 10²¹ kg', gravity: 0.44, temp: -241,
+    atmosphere: 'None detected',
+    moonCount: 2, day: 3.915, tilt: 0, a: 43.13, period: 283.83, ecc: 0.195, inc: 28.19,
+    palette: ['#f2f2ef', '#cccccb', '#8a8a88'],
+    facts: [
+      ['Rotation', '3.9 hours — fastest large body'],
+      ['Shape', 'Elongated by centrifugal force'],
+      ['Ring', 'Discovered 2017'],
+      ['Moons', 'Hiʻiaka and Namaka'],
+    ],
+    texture: 'haumea.jpg',
+  },
+  {
+    id: 'makemake', name: 'Makemake', symbol: '⯲', group: 'dwarf', kind: 'ice',
+    type: 'DWARF PLANET · KUIPER BELT', tagline: 'Red, frozen and alone.',
+    blurb: 'Covered in methane and ethane ices with a reddish tholin coating, Makemake is the second-brightest Kuiper Belt object. A single dark moon, MK 2, was found in 2016.',
+    radius: 715, mass: '3.1 × 10²¹ kg', gravity: 0.5, temp: -239,
+    atmosphere: 'Possible transient nitrogen',
+    moonCount: 1, day: 22.83, tilt: 0, a: 45.79, period: 309.88, ecc: 0.159, inc: 29,
+    palette: ['#e0a882', '#b9835f', '#6b4630'],
+    facts: [
+      ['Discovered', '2005'],
+      ['Moon', 'MK 2, found 2016'],
+      ['Surface', 'Methane and ethane ices'],
+      ['Class', 'Plutoid'],
+    ],
+    texture: 'makemake.jpg',
+  },
+  // ── Stars beyond the Sun ────────────────────────────────────────────────
+  {
+    id: 'proxima', name: 'Proxima Centauri', symbol: '★', group: 'exotic', kind: 'star',
+    type: 'RED DWARF · 4.24 LIGHT-YEARS', tagline: 'Our nearest stellar neighbour.',
+    blurb: 'A faint red dwarf that will burn for trillions of years. It hosts Proxima b, an Earth-mass planet in the habitable zone, and Proxima d, a sub-Earth discovered in 2022.',
+    radius: 107000, mass: '0.122 × solar', gravity: 1300, temp: 3042,
+    atmosphere: 'Plasma',
+    moonCount: 0, day: 2173, tilt: 0, a: 0,
+    palette: ['#ff7a5c', '#d94a2b', '#7a1d0c'],
+    facts: [
+      ['Distance', '4.246 light-years'],
+      ['Luminosity', '0.0017 × the Sun’s'],
+      ['Known planets', '3 confirmed'],
+      ['Flare star', 'Erupts violently in X-rays'],
+    ],
+    texture: 'sun.jpg', emissive: true,
+  },
+  {
+    id: 'sirius', name: 'Sirius A', symbol: '★', group: 'exotic', kind: 'star',
+    type: 'A1V STAR · 8.6 LIGHT-YEARS', tagline: 'The brightest star in our sky.',
+    blurb: 'Twenty-five times more luminous than the Sun, Sirius is a binary system whose white-dwarf companion, Sirius B, packs the mass of the Sun into the size of Earth.',
+    radius: 1191000, mass: '2.063 × solar', gravity: 10700, temp: 9940,
+    atmosphere: 'Plasma',
+    moonCount: 0, day: 0, tilt: 0, a: 0,
+    palette: ['#cfe2ff', '#8fb6ff', '#ffffff'],
+    facts: [
+      ['Apparent magnitude', '−1.46 — the brightest'],
+      ['Distance', '8.6 light-years'],
+      ['Companion', 'Sirius B, a white dwarf'],
+      ['Age', '~240 million years'],
+    ],
+    texture: 'sun.jpg', emissive: true,
+  },
+  {
+    id: 'betelgeuse', name: 'Betelgeuse', symbol: '★', group: 'exotic', kind: 'star',
+    type: 'RED SUPERGIANT · 642 LIGHT-YEARS', tagline: 'A star about to end.',
+    blurb: 'Placed at the Sun’s position, Betelgeuse would engulf Mercury, Venus, Earth and Mars. It is in the final stage of its life and will eventually collapse and explode as a supernova.',
+    radius: 617000000, mass: '16.5 × solar', gravity: 0.002, temp: 3600,
+    atmosphere: 'Plasma',
+    moonCount: 0, day: 0, tilt: 0, a: 0,
+    palette: ['#ff6b3d', '#d03a12', '#5c1200'],
+    facts: [
+      ['Radius', '~764 × the Sun’s'],
+      ['Mass loss', 'One Earth-mass of gas per year'],
+      ['Fate', 'Type II supernova (within 100,000 years)'],
+      ['Great Dimming', '2019–2020 dust event'],
+    ],
+    texture: 'sun.jpg', emissive: true,
+  },
+];
+
+/* ─── Derived + display formatting ─────────────────────────────────────────── */
+
+const fmt = new Intl.NumberFormat('en-US');
+const km = (n) => `${fmt.format(Math.round(n))} km`;
+
+function formatMass(m) {
+  if (m.endsWith('solar')) return `${m.replace('solar', '').trim()} M☉`;
+  return m;
+}
+
+/* J2000 mean longitude (deg) — without these every planet starts at perihelion
+ * and the orrery looks like a bead on a wire. Values from the JPL/Standish
+ * Keplerian element set. */
+const LONGITUDE_J2000 = {
+  mercury: 252.25, venus: 181.98, earth: 100.46, mars: 355.45,
+  jupiter: 34.40, saturn: 49.94, uranus: 313.23, neptune: 304.88,
+  pluto: 238.93, ceres: 95.99, vesta: 133.02,
+  eris: 204.16, haumea: 218.24, makemake: 79.43,
+  moon: 218.32,
 };
-export const chapters = ['ORIGIN', 'LEAVING HOME', 'OTHER WORLDS', 'STELLAR NURSERY', 'EVENT HORIZON', 'COSMIC OCEAN', 'OUR MESSENGERS', 'BEYOND'];
+
+/* Argument of perihelion (deg) from the same source. */
+const PERIHELION_J2000 = {
+  mercury: 77.46, venus: 131.53, earth: 102.95, mars: 336.06,
+  jupiter: 14.73, saturn: 92.60, uranus: 170.96, neptune: 44.97,
+  pluto: 224.07, ceres: 73.6, vesta: 151.2,
+  eris: 151.6, haumea: 239.2, makemake: 294.8,
+};
+
+export const bodies = Object.fromEntries(raw.map((b) => {
+  const body = { ...b };
+  body.longitude0 = b.longitude0 ?? LONGITUDE_J2000[b.id] ?? 0;
+  body.perihelion = b.perihelion ?? PERIHELION_J2000[b.id] ?? 0;
+  body.diameter = km(b.radius * 2);
+  body.radiusKm = b.radius;
+  body.massLabel = formatMass(b.mass);
+  body.gravityLabel = `${b.gravity.toLocaleString('en-US', { maximumFractionDigits: 3 })} m/s²`;
+  body.tempLabel = `${Math.round(b.temp).toLocaleString('en-US')} °C`;
+  body.yearLabel = !b.period ? '—'
+    : b.period < 1 ? `${(b.period * 365.25).toFixed(1)} Earth days`
+    : `${b.period.toFixed(2)} Earth years`;
+  body.dayLabel = !b.day ? '—'
+    : `${Math.abs(b.day) < 48 ? Math.abs(b.day).toFixed(2) + ' hours' : (Math.abs(b.day) / 24).toFixed(1) + ' Earth days'}${b.day < 0 ? ' (retrograde)' : ''}`;
+  return [b.id, body];
+}));
+
+export const bodyList = Object.values(bodies);
+
+export const groups = [
+  { id: 'star', label: 'Star', note: 'Our local anchor' },
+  { id: 'planet', label: 'Planets', note: 'Eight worlds in orbit' },
+  { id: 'dwarf', label: 'Dwarf planets', note: 'Small, round, contested' },
+  { id: 'moon', label: 'Moons', note: 'Worlds of their own' },
+  { id: 'exotic', label: 'Other stars', note: 'Beyond the heliosphere' },
+];
+
+export const byGroup = (id) => bodyList.filter((b) => b.group === id);
+
+/**
+ * Colour used for the "you would weigh X" readout, relative to Earth.
+ */
+export function weightOn(id, earthKg) {
+  const body = bodies[id];
+  if (!body) return earthKg;
+  return earthKg * (body.gravity / 9.807);
+}
+
+/* ─── Chapters for the scroll narrative ───────────────────────────────────── */
+
+export const chapters = [
+  { id: 'origin', n: '01', label: 'Origin', scene: 'origin', title: 'BEYOND THE FAMILIAR' },
+  { id: 'departure', n: '02', label: 'Leaving home', scene: 'departure', title: 'ONE BLUE DOT' },
+  { id: 'atlas', n: '03', label: 'Planetary atlas', scene: 'atlas', title: 'NOT ALL WORLDS' },
+  { id: 'orrery', n: '04', label: 'The orrery', scene: 'orrery', title: 'THE MACHINERY OF HEAVEN' },
+  { id: 'nursery', n: '05', label: 'Stellar nursery', scene: 'nebula', title: 'STILL BECOMING' },
+  { id: 'horizon', n: '06', label: 'Event horizon', scene: 'horizon', title: 'LIGHT HAS LIMITS' },
+  { id: 'ocean', n: '07', label: 'Cosmic ocean', scene: 'galaxies', title: 'YOU ARE HERE' },
+  { id: 'ladder', n: '08', label: 'The scale ladder', scene: 'ladder', title: 'HOW FAR IS FAR' },
+  { id: 'missions', n: '09', label: 'Our messengers', scene: 'missions', title: 'BUILT TO GO FURTHER' },
+  { id: 'beyond', n: '10', label: 'Beyond', scene: 'beyond', title: 'DREAM INFINITE' },
+];
+
+export const chapterNames = chapters.map((c) => c.label.toUpperCase());
+
+/* ─── Deep field annotations ──────────────────────────────────────────────── */
+
+export const cosmicLadder = [
+  { scale: '10⁴ m', label: 'A city', detail: 'Where most of us have spent our whole lives.', size: 1e4 },
+  { scale: '10⁵ m', label: 'Earth', detail: '12,742 km across. Every human who ever lived.', size: 1.27e7 },
+  { scale: '10⁹ m', label: 'Sun', detail: '109 Earths side by side. 99.86% of the system’s mass.', size: 1.39e9 },
+  { scale: '10¹¹ m', label: '1 AU', detail: 'Earth’s orbit. Light takes 8 m 20 s to cross it.', size: 1.5e11 },
+  { scale: '10¹³ m', label: 'The heliosphere', detail: 'The Sun’s wind bubble. Voyager 1 crossed out in 2012.', size: 1.8e13 },
+  { scale: '10¹⁶ m', label: '1 light-year', detail: '9.46 trillion km. Proxima Centauri is 4.24 of these away.', size: 9.46e15 },
+  { scale: '10¹⁸ m', label: 'The nearest stars', detail: 'A handful of suns within 20 light-years.', size: 1.9e17 },
+  { scale: '10²¹ m', label: 'The Milky Way', detail: '100,000 light-years across. 100–400 billion stars.', size: 9.5e20 },
+  { scale: '10²³ m', label: 'The Local Group', detail: 'Andromeda is 2.5 million light-years away and approaching.', size: 3e23 },
+  { scale: '10²⁶ m', label: 'The observable universe', detail: '93 billion light-years across. 13.8 billion years old.', size: 8.8e26 },
+];
+
+/* ─── Field notes (long-form) ─────────────────────────────────────────────── */
+
 export const articles = {
-  horizon: { title: 'The event horizon', tag: 'GRAVITY / EXTREME PHYSICS', body: 'The event horizon is the boundary beyond which no signal can reach a distant observer. It is not a solid surface.\n\nThe glowing disk in this experience represents hot material orbiting outside a black hole. Real black-hole images are shaped by gravity bending light, viewing angle, and the motion of the gas. This scene is an artistic interpretation, not a scientific simulation.\n\nBlack holes do not pull in everything in the universe. Far away, their gravitational influence behaves like that of any other object of the same mass.', url: 'https://science.nasa.gov/universe/black-holes/' },
-  voyager: { title: 'Voyager 1', tag: 'LAUNCHED SEPTEMBER 5, 1977', body: 'Voyager 1 explored Jupiter and Saturn before continuing toward interstellar space. In August 2012, it crossed the heliopause, the boundary where the Sun’s solar wind gives way to the interstellar medium.\n\nCrossing that boundary does not mean leaving every part of the solar system: the distant Oort Cloud extends much farther.\n\nThe spacecraft carries a Golden Record, a collection of sounds and images selected to convey the diversity of life and culture on Earth.', url: 'https://science.nasa.gov/mission/voyager/' },
-  webb: { title: 'James Webb', tag: 'LAUNCHED DECEMBER 25, 2021', body: 'The James Webb Space Telescope observes primarily in infrared light. Its segmented, 6.5-metre primary mirror gathers faint light from distant galaxies and reveals regions obscured by dust.\n\nWebb orbits the Sun near the Sun–Earth L2 point, roughly 1.5 million kilometres from Earth. A multilayer sunshield helps its instruments stay cold enough to detect faint infrared signals.\n\nFrom early galaxies to the atmospheres of exoplanets, Webb investigates how the universe became the place we know.', url: 'https://science.nasa.gov/mission/webb/' },
-  perseverance: { title: 'Perseverance', tag: 'LANDED FEBRUARY 18, 2021', body: 'NASA’s Perseverance rover explores Jezero Crater, a region that once held a lake and river delta. Its mission includes investigating ancient environments and searching for signs of past microbial life.\n\nThe rover studies rock chemistry and geology, and collects carefully selected samples. Finding environments that could once support life is not the same as confirming that life existed.\n\nEvery observation adds another piece to the story of a planet that changed dramatically over billions of years.', url: 'https://science.nasa.gov/mission/mars-2020-perseverance/' }
+  horizon: {
+    title: 'The event horizon',
+    tag: 'GRAVITY / EXTREME PHYSICS',
+    body: `The event horizon is not a surface. It is a boundary in spacetime: the radius inside which the escape velocity exceeds the speed of light. Cross it, and no signal you send can ever reach the outside universe.
+
+The glowing ring you see in this scene is not the black hole itself — it is hot matter in the accretion disk, orbiting outside the horizon. Gravity bends that light so severely that we see the underside of the disk arching over the top, an effect called gravitational lensing.
+
+This is an artistic approximation, not a numerical solution to the Einstein field equations. Real images, like the Event Horizon Telescope's picture of M87*, take years of interferometry across the planet to produce.`,
+    url: 'https://science.nasa.gov/universe/black-holes/',
+    image: 'sgr_a.jpg',
+  },
+  nebula: {
+    title: 'Where stars are born',
+    tag: 'STELLAR NURSERIES',
+    body: `A nebula is mostly nothing: a few hundred atoms per cubic centimetre, colder than any laboratory vacuum. Yet across millions of years, gravity amplifies the tiniest density ripples until clumps collapse.
+
+As a core contracts it heats. At roughly 10 million kelvin, hydrogen begins to fuse and radiation pressure pushes back — a star switches on. The surrounding gas is lit from within, and the same cloud that made the star begins to be blown away by it.
+
+The pillars in the Eagle Nebula are photoevaporating: their surfaces are being stripped by ultraviolet light from nearby young stars. They are eroding as you read this.`,
+    url: 'https://science.nasa.gov/universe/stars/',
+    image: 'stars_milkyway.jpg',
+  },
+  voyager: {
+    title: 'Voyager 1',
+    tag: 'LAUNCHED 5 SEPTEMBER 1977',
+    body: `Voyager 1 flew past Jupiter in 1979 and Saturn in 1980, using their gravity to slingshot outward. In August 2012 it crossed the heliopause — the boundary where the Sun's wind is stopped by the interstellar medium.
+
+That crossing did not take it out of the Solar System. The Oort Cloud, a vast shell of icy bodies, may extend to 100,000 AU. Voyager 1 will not reach its outer edge for tens of thousands of years.
+
+Aboard is the Golden Record: 115 images, greetings in 55 languages, and 90 minutes of music, encoded in analogue grooves and a diagram explaining how to play it. It is a message in a bottle thrown into the dark.`,
+    url: 'https://science.nasa.gov/mission/voyager/',
+  },
+  webb: {
+    title: 'James Webb Space Telescope',
+    tag: 'LAUNCHED 25 DECEMBER 2021',
+    body: `Webb observes in infrared, which lets it see through dust that blocks visible light and detect the redshifted glow of the earliest galaxies.
+
+Its 6.5-metre mirror is made of 18 gold-coated beryllium segments that had to fold for launch and align to a fraction of a wavelength in space. A tennis-court-sized sunshield keeps the optics below 50 K.
+
+Webb orbits the Sun–Earth L2 point, 1.5 million km away. It has measured the atmospheres of exoplanets, watched stars form inside dust clouds, and pushed the frontier of the earliest galaxies back to within 300 million years of the Big Bang.`,
+    url: 'https://science.nasa.gov/mission/webb/',
+  },
+  perseverance: {
+    title: 'Perseverance',
+    tag: 'LANDED 18 FEBRUARY 2021',
+    body: `Perseverance explores Jezero Crater, which held a lake and a river delta 3.5 billion years ago — exactly the kind of place where microbial life could have left a trace.
+
+The rover carries 43 sample tubes. It drills cores of rock and seals them for a future mission to collect. It also flew Ingenuity, the first aircraft to make powered flight on another world: 72 flights before its rotor was damaged in 2024.
+
+Finding a habitable environment is not the same as finding life. Every measurement narrows the question without yet answering it.`,
+    url: 'https://science.nasa.gov/mission/mars-2020-perseverance/',
+  },
+  orrery: {
+    title: 'Reading the orrery',
+    tag: 'ORBITAL MECHANICS',
+    body: `This view computes each planet's position from its orbital elements — semi-major axis, eccentricity, inclination and longitude of perihelion — for the date shown. It is an approximation of the true orbit, but the relative geometry is honest.
+
+Distances are shown logarithmically. If they were true to scale, Neptune would be 30 times farther from the Sun than Earth, and the inner planets would collapse into a dot at the centre.
+
+The asteroid belt is drawn as a statistical population, not individual objects. Real belt objects average about a million kilometres apart.`,
+    url: 'https://science.nasa.gov/solar-system/',
+  },
+  scale: {
+    title: 'The scale ladder',
+    tag: 'COSMIC DISTANCE',
+    body: `Human intuition fails above about a thousand kilometres. To go further we need a ladder: parallax for nearby stars, standard candles like Cepheids for galaxies, and redshift for the furthest reaches.
+
+Each rung is calibrated against the one below it, which is why the distance ladder is such a delicate measurement. A small error at the bottom propagates to the edge of the observable universe.
+
+The numbers in this experience are rounded but real. The universe really is that large, and we really are that small.`,
+    url: 'https://science.nasa.gov/universe/',
+  },
 };
+
+/* ─── Quiz ────────────────────────────────────────────────────────────────── */
+
+export const quiz = [
+  {
+    q: 'Which planet has the hottest surface?',
+    a: ['Mercury', 'Venus', 'Mars', 'Jupiter'],
+    correct: 1,
+    why: 'Venus sits under a runaway greenhouse effect: 464 °C, hot enough to melt lead. Mercury is closer to the Sun but has almost no atmosphere to hold heat.',
+  },
+  {
+    q: 'How long does light from the Sun take to reach Earth?',
+    a: ['8 seconds', '8 minutes', '8 hours', '8 days'],
+    correct: 1,
+    why: 'The Sun is 149.6 million km away. At 299,792 km/s, light covers that in about 8 minutes 20 seconds.',
+  },
+  {
+    q: 'What is the largest moon in the Solar System?',
+    a: ['Titan', 'The Moon', 'Ganymede', 'Europa'],
+    correct: 2,
+    why: 'Ganymede is 5,268 km across — larger than the planet Mercury — and the only moon with its own magnetic field.',
+  },
+  {
+    q: 'Which world has lakes and rivers of liquid methane?',
+    a: ['Europa', 'Titan', 'Pluto', 'Enceladus'],
+    correct: 1,
+    why: 'Titan is cold enough (−179 °C) that methane and ethane behave like water does on Earth, forming lakes near its poles.',
+  },
+  {
+    q: 'Saturn is less dense than what?',
+    a: ['Air', 'Water', 'Alcohol', 'Hydrogen gas'],
+    correct: 1,
+    why: 'Saturn averages 0.687 g/cm³. It would float, if you had a bathtub big enough.',
+  },
+  {
+    q: 'What did Voyager 1 cross in 2012?',
+    a: ['The Kuiper Belt', 'The Oort Cloud', 'The heliopause', 'The galactic plane'],
+    correct: 2,
+    why: 'The heliopause is where the Sun’s solar wind is stopped by the interstellar medium. Voyager 1 is now in interstellar space — but still well inside the Oort Cloud.',
+  },
+  {
+    q: 'How long is a day on Venus compared with its year?',
+    a: ['Longer', 'Shorter', 'Exactly the same', 'Venus has no days'],
+    correct: 0,
+    why: 'Venus rotates once every 243 Earth days but orbits the Sun in 225. A Venusian day is longer than its year, and the Sun rises in the west.',
+  },
+  {
+    q: 'Which planet orbits on its side?',
+    a: ['Neptune', 'Uranus', 'Saturn', 'Mercury'],
+    correct: 1,
+    why: 'Uranus is tilted 97.8°, so each pole gets 42 years of continuous sunlight followed by 42 years of night.',
+  },
+  {
+    q: 'Which is the only moon known to have a thick atmosphere?',
+    a: ['Io', 'Titan', 'Callisto', 'Enceladus'],
+    correct: 1,
+    why: 'Titan’s nitrogen atmosphere is 1.45 bar at the surface — about 45% denser than Earth’s at sea level.',
+  },
+  {
+    q: 'What makes Enceladus famous?',
+    a: ['Its rings', 'Its volcanoes', 'Water geysers', 'Its magnetic field'],
+    correct: 2,
+    why: 'Plumes of water vapour and ice erupt from fractures at its south pole, feeding Saturn’s E ring from an ocean below the ice.',
+  },
+];
+
+/* ─── Helpers ─────────────────────────────────────────────────────────────── */
+
 export const clamp = (value, min = 0, max = 1) => Math.min(max, Math.max(min, value));
+
 export function scrollProgress(scroll, documentHeight, viewportHeight) {
   const distance = documentHeight - viewportHeight;
   return distance <= 0 ? 0 : clamp(scroll / distance);
 }
+
 export function seededRandom(seed = 42) {
   let state = seed >>> 0;
   return () => { state = (Math.imul(1664525, state) + 1013904223) >>> 0; return state / 4294967296; };
+}
+
+/** Light travel time for a distance in km, as a readable string. */
+export function lightTime(km) {
+  const seconds = km / 299792.458;
+  if (seconds < 60) return `${seconds.toFixed(1)} s`;
+  if (seconds < 3600) return `${(seconds / 60).toFixed(1)} min`;
+  if (seconds < 86400) return `${(seconds / 3600).toFixed(2)} h`;
+  return `${(seconds / 86400).toFixed(2)} days`;
+}
+
+/**
+ * Solve Kepler's equation M = E − e·sin(E) by Newton iteration.
+ * Returns the true anomaly, in radians.
+ */
+export function trueAnomaly(meanAnomaly, eccentricity) {
+  let E = meanAnomaly;
+  for (let i = 0; i < 6; i++) {
+    const d = (E - eccentricity * Math.sin(E) - meanAnomaly) / (1 - eccentricity * Math.cos(E));
+    E -= d;
+    if (Math.abs(d) < 1e-8) break;
+  }
+  return 2 * Math.atan2(Math.sqrt(1 + eccentricity) * Math.sin(E / 2), Math.sqrt(1 - eccentricity) * Math.cos(E / 2));
+}
+
+/**
+ * Heliocentric ecliptic position of a body for a given date.
+ * Uses J2000 mean longitude approximations; accurate enough for a visualisation
+ * at the scale shown (a few degrees over the outer planets is expected).
+ */
+const J2000 = Date.UTC(2000, 0, 1, 12);
+
+export function orbitalPosition(body, date = new Date()) {
+  if (!body.a || !body.period) return { x: 0, y: 0, z: 0, r: 0, angle: 0 };
+  const days = (date.getTime() - J2000) / 86400000;
+  const e = body.ecc ?? 0;
+  const omega = ((body.perihelion ?? 0) * Math.PI) / 180;
+  // Mean longitude advances uniformly; mean anomaly is measured from perihelion.
+  const meanLongitude = ((body.longitude0 ?? 0) + (360 / (body.period * 365.25)) * days) * Math.PI / 180;
+  const meanAnomaly = meanLongitude - omega;
+  const nu = trueAnomaly(meanAnomaly % (Math.PI * 2), e);
+  const r = body.a * (1 - e * e) / (1 + e * Math.cos(nu));
+  const inc = (body.inc ?? 0) * Math.PI / 180;
+  const angle = nu + omega;
+  return {
+    x: r * Math.cos(angle),
+    y: r * Math.sin(angle) * Math.sin(inc),
+    z: r * Math.sin(angle) * Math.cos(inc),
+    r,
+    angle,
+  };
 }
