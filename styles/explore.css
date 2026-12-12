@@ -11,6 +11,22 @@
 
 .flight-body .vignette { z-index: 2; }
 
+/* Without WebGL the canvas stays empty, so give the void something to be made
+   of, and stop advertising drag/scroll gestures that cannot do anything. A
+   dead canvas with an instruction attached is worse than no canvas. */
+.no-webgl .flight-stage {
+  background:
+    radial-gradient(ellipse 55% 45% at 68% 38%, rgba(70, 120, 160, 0.16), transparent 65%),
+    radial-gradient(ellipse 40% 40% at 22% 76%, rgba(90, 60, 120, 0.12), transparent 70%);
+}
+.no-webgl .flight-stage canvas { display: none; }
+.no-webgl .flight-hint { opacity: 0.45; }
+.no-webgl #render-status {
+  opacity: 1; visibility: visible;
+  padding: 10px 16px; border: 1px solid var(--line); border-radius: 999px;
+  background: var(--panel-solid); color: var(--paper);
+}
+
 .flight-bar { z-index: 40; }
 
 .flight-hint {

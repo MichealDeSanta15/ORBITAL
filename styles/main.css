@@ -232,6 +232,14 @@ h4 { font-family: var(--display); font-weight: 500; letter-spacing: -0.02em; }
 }
 .webgl-ready .stage-fallback { display: none; }
 
+/* A failed renderer leaves body.no-webgl behind. Hide the empty canvas so the
+   fallback gradient is what the visitor sees, not a black rectangle. */
+.no-webgl .stage canvas { display: none; }
+.no-webgl #render-status {
+  opacity: 1; padding: 10px 16px; border: 1px solid var(--line);
+  border-radius: 10px; background: var(--panel-solid); color: var(--paper);
+}
+
 .vignette {
   position: fixed; inset: 0; z-index: 1; pointer-events: none;
   background:

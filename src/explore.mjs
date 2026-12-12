@@ -169,7 +169,7 @@ function selectTarget(id, { fromFlight = false } = {}) {
     $('#target-name').textContent = 'The Solar System';
     $('#target-tagline').textContent = 'Eight planets, five dwarf planets, one star.';
     $('#target-blurb').textContent =
-      'Distances here are compressed by a power law so Mercury and Neptune fit in the same frame. Radii use a square-root scale. Switch to true distance scale to see how wrong that feels.';
+      'Distances are compressed by a power law so Mercury and Neptune fit in one frame, and radii by a square root so the Moon stays visible. Switch to true distance scale to see the real — enormous — spacing.';
     $('#target-stats').innerHTML = [
       ['Star', 'The Sun, 1.989 × 10³⁰ kg'],
       ['Planets', '8'],
