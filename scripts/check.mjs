@@ -145,9 +145,37 @@ Object.defineProperty(window.HTMLCanvasElement.prototype, 'clientHeight', { get:
 window.HTMLCanvasElement.prototype.setPointerCapture = () => {};
 window.HTMLCanvasElement.prototype.releasePointerCapture = () => {};
 
-// Layout that JSDOM does not compute
+// Layout that JSDOM does not compute. Chapters get a synthetic stack so the
+// scroll orchestration can be exercised: each .chapter sits 1000px below the
+// previous one, and `window.scrollY` can be set to move through them.
+let scrollOffset = 0;
+const CHAPTER_HEIGHT = 1000;
+
+const chapterRects = new WeakMap();
+
 window.Element.prototype.getBoundingClientRect = function rect() {
-  return { x: 0, y: 0, top: 0, left: 0, right: 1440, bottom: 900, width: 1440, height: 900, toJSON() { return this; } };
+  const index = this.classList?.contains('chapter')
+    ? [...document.querySelectorAll('.chapter')].indexOf(this)
+    : -1;
+
+  if (index >= 0) {
+    const top = index * CHAPTER_HEIGHT - scrollOffset;
+    return {
+      x: 0, y: top, top, bottom: top + CHAPTER_HEIGHT, left: 0, right: 1440,
+      width: 1440, height: CHAPTER_HEIGHT, toJSON() { return this; },
+    };
+  }
+
+  const top = -scrollOffset;
+  return {
+    x: 0, y: top, top, left: 0, right: 1440, bottom: top + 900, width: 1440, height: 900,
+    toJSON() { return this; },
+  };
+};
+
+window.scrollToChapter = (index) => {
+  scrollOffset = index * CHAPTER_HEIGHT;
+  window.dispatchEvent(new window.Event('scroll'));
 };
 window.HTMLElement.prototype.scrollIntoView = () => {};
 Object.defineProperty(window.HTMLElement.prototype, 'clientWidth', { get: () => 1440, configurable: true });
@@ -192,6 +220,13 @@ Object.defineProperty(window, 'localStorage', {
 });
 
 // Animation frame: run a bounded number of frames so the render loop settles.
+// performance.now() is slaved to the same clock so THREE.Clock sees a real
+// delta — otherwise every frame would look instantaneous and time-based
+// animation (the orrery clock, shader uTime) would never advance in the shim.
+const realNow = performance.now.bind(performance);
+let clockOffset = 0;
+performance.now = () => realNow() + clockOffset;
+
 let frameCallbacks = [];
 let frameTime = 0;
 window.requestAnimationFrame = (callback) => {
@@ -201,11 +236,12 @@ window.requestAnimationFrame = (callback) => {
 window.cancelAnimationFrame = () => {};
 window.devicePixelRatio = 2;
 
-const advanceFrames = (count) => {
+const advanceFrames = (count, step = 16) => {
   for (let i = 0; i < count; i++) {
     const pending = frameCallbacks;
     frameCallbacks = [];
-    frameTime += 16;
+    frameTime += step;
+    clockOffset += step;
     for (const callback of pending) callback(frameTime);
   }
 };
@@ -274,9 +310,9 @@ globalThis.scrollY = 0;
 globalThis.scrollX = 0;
 globalThis.pageYOffset = 0;
 globalThis.pageXOffset = 0;
-Object.defineProperty(window, 'scrollY', { get: () => 0, configurable: true });
+Object.defineProperty(window, 'scrollY', { get: () => scrollOffset, configurable: true });
 Object.defineProperty(window, 'scrollX', { get: () => 0, configurable: true });
-Object.defineProperty(window, 'pageYOffset', { get: () => 0, configurable: true });
+Object.defineProperty(window, 'pageYOffset', { get: () => scrollOffset, configurable: true });
 window.scrollTo = () => {};
 globalThis.scrollTo = window.scrollTo;
 Object.defineProperty(window.document.documentElement, 'scrollHeight', { get: () => 24000, configurable: true });
@@ -451,6 +487,47 @@ if (mode === 'main') {
     /^\d{4}-\d{2}-\d{2}$/.test($('#orrery-date')?.value ?? ''), $('#orrery-date')?.value);
   check('orrery speed readout has a label',
     ($('#speed-out')?.textContent ?? '').length > 2, $('#speed-out')?.textContent);
+
+  /* Interaction: the scene director actually advances the active scene.
+     Scroll to the orrery (chapter 4) so the director builds and activates it,
+     then advance frames and confirm the simulated clock moved the readout. */
+  const orrery = $('#orrery');
+  if (orrery) {
+    // The readout is only written once the scene has finished building, so it
+    // doubles as a readiness probe for the async director.
+    // Labels are only created once enter() has finished, so they double as a
+    // readiness probe for the async scene build.
+    const sceneReady = () => document_.querySelectorAll('.orrery-label').length > 0;
+
+    window.scrollToChapter(3);          // 0-based: chapter 04 is index 3
+    advanceFrames(4);                   // runs the scroll handler → director.go()
+    // director.go() is async: it awaits enter(), which awaits a dynamic import.
+    for (let i = 0; i < 40 && !sceneReady(); i++) {
+      await settleAgain(30);
+      advanceFrames(2);
+    }
+    advanceFrames(4);
+    check('scrolling activates the orrery chapter',
+      document_.documentElement.dataset.scene === 'orrery',
+      document_.documentElement.dataset.scene);
+
+    const distanceBefore = $('#orrery-dist')?.textContent;
+    const perihelionBefore = $('#orrery-perihelion')?.textContent;
+    const focusName = $('#orrery-focus')?.textContent;
+
+    // Two seconds of frames at 1 day/s is ~2 simulated days: enough for the
+    // distance to change at the 3rd decimal and the readout to refresh.
+    advanceFrames(130, 16);
+
+    check('the orrery readout is bound when the scene activates',
+      (focusName ?? '').length > 2, focusName);
+    check('the orrery clock is driven by the render loop',
+      $('#orrery-dist')?.textContent !== distanceBefore,
+      `${distanceBefore} → ${$('#orrery-dist')?.textContent}`);
+    check('the next perihelion is a date, not the current date',
+      /[A-Za-z]{3}/.test($('#orrery-perihelion')?.textContent ?? ''),
+      `${perihelionBefore} → ${$('#orrery-perihelion')?.textContent}`);
+  }
 
   /* Interaction: audio toggle does not throw */
   const soundButton = $('#sound-toggle');

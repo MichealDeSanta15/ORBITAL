@@ -5,6 +5,7 @@ import { existsSync } from 'node:fs';
 import {
   bodies, bodyList, groups, byGroup, chapters, articles, quiz, cosmicLadder,
   clamp, scrollProgress, seededRandom, weightOn, lightTime, orbitalPosition,
+  nextPerihelion,
 } from '../src/data.mjs';
 
 /* ── Utility maths ────────────────────────────────────────────────────────── */
@@ -133,6 +134,23 @@ test('Earth sits near 1 AU and completes an orbit in a year', () => {
   let delta = Math.abs(position.angle - next.angle) % (Math.PI * 2);
   if (delta > Math.PI) delta = Math.PI * 2 - delta;
   assert.ok(delta < 0.02, `Earth longitude drifted ${delta} rad over one year`);
+});
+
+test('the next perihelion is in the future and within one orbit', () => {
+  const now = new Date('2026-12-11T00:00:00Z');
+  for (const body of bodyList) {
+    const perihelion = nextPerihelion(body, now);
+    if (!body.a || !body.period) { assert.equal(perihelion, null, `${body.id} should have no perihelion`); continue; }
+    assert.ok(perihelion instanceof Date, `${body.id} returned ${perihelion}`);
+    assert.ok(Number.isFinite(perihelion.getTime()), `${body.id} produced an invalid date`);
+    const days = (perihelion - now) / 86400000;
+    assert.ok(days >= 0, `${body.id} perihelion is in the past by ${days} d`);
+    assert.ok(days <= body.period * 365.25 + 1, `${body.id} perihelion is ${days} d away, beyond one orbit`);
+  }
+
+  // Earth's perihelion is early January — a fact worth pinning.
+  const earthPerihelion = nextPerihelion(bodies.earth, now);
+  assert.equal(earthPerihelion.getUTCMonth(), 0, `Earth perihelion landed in month ${earthPerihelion.getUTCMonth()}`);
 });
 
 test('planets are ordered correctly by semi-major axis', () => {

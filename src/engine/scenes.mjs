@@ -8,7 +8,7 @@
  * so transitions feel like edits rather than switches.
  */
 import * as THREE from 'three';
-import { bodies, orbitalPosition } from '../data.mjs';
+import { bodies, orbitalPosition, nextPerihelion } from '../data.mjs';
 
 const { clamp } = await import('../data.mjs');
 
@@ -537,7 +537,7 @@ export class OrreryScene {
     this.logScale = true;
     this.showOrbits = true;
     this.showBelts = true;
-    this.showLabels = true;
+    this._showLabels = true;
     this.focus = 'earth';
     this.orbitBodies = [];
     this.timeAccum = 0;
@@ -713,6 +713,7 @@ export class OrreryScene {
       distance: `${pos.r.toFixed(3)} AU`,
       speed: speed ? `${speed.toFixed(2)} km/s` : '—',
       light: `${(pos.r * 8.317).toFixed(1)} min`,
+      perihelion: nextPerihelion(entry.body, this.date),
       date: this.date,
     });
   }
@@ -730,7 +731,13 @@ export class OrreryScene {
       this.date = new Date(this.date.getTime() + advanceDays * 86400000);
       this.timeAccum = 0;
       this.applyPositions();
-      if (Math.random() < 0.02) this.updateReadout();
+      // Refresh the readout at ~4 Hz. Cheap, and it makes the panel feel live
+      // without rewriting DOM text on every frame.
+      this.readoutAccum = (this.readoutAccum ?? 0) + delta;
+      if (this.readoutAccum > 0.25) {
+        this.readoutAccum = 0;
+        this.updateReadout();
+      }
     }
 
     for (const entry of this.orbitBodies) {
@@ -759,9 +766,64 @@ export class OrreryScene {
       );
       stage.camera.lookAt(0, 0, 0);
     }
+
+    if (this.showLabels) this.projectLabels();
   }
 
-  exit() { this.root.visible = false; }
+  /**
+   * Screen-space labels for the orrery. Cheap enough to run every frame: eight
+   * planets plus the Sun, projected through the live camera. The layer's
+   * visibility is driven here rather than in enter()/exit() so a cached scene
+   * (the director keeps instances) self-heals when it becomes active again.
+   */
+  projectLabels() {
+    const layerEl = document.getElementById('orrery-labels');
+    if (!layerEl) return;
+    layerEl.classList.toggle('hidden', !this.showLabels);
+    if (!this.showLabels) return;
+
+    const { stage } = this;
+    const width = stage.canvas.clientWidth || window.innerWidth;
+    const height = stage.canvas.clientHeight || window.innerHeight;
+    const vector = new THREE.Vector3();
+
+    const targets = this.orbitBodies.map((e) => ({ id: e.id, name: e.body.name, group: e.group }));
+    targets.push({ id: 'sun', name: 'Sun', group: this.sun });
+
+    for (const target of targets) {
+      if (!this._labelNodes) this._labelNodes = new Map();
+      let node = this._labelNodes.get(target.id);
+      if (!node) {
+        node = document.createElement('span');
+        node.className = 'orrery-label';
+        layerEl.appendChild(node);
+        this._labelNodes.set(target.id, node);
+      }
+      node.textContent = target.name;
+
+      vector.copy(target.group.position).project(stage.camera);
+      const visible = vector.z < 1 && Math.abs(vector.x) < 1.08 && Math.abs(vector.y) < 1.08;
+      node.classList.toggle('hidden', !visible);
+      if (!visible) continue;
+
+      node.style.transform =
+        `translate(-50%, -50%) translate(${((vector.x * 0.5 + 0.5) * width).toFixed(1)}px, `
+        + `${((-vector.y * 0.5 + 0.5) * height).toFixed(1)}px)`;
+      node.classList.toggle('focus', target.id === this.focus);
+    }
+  }
+
+  set showLabels(value) {
+    this._showLabels = value;
+    document.getElementById('orrery-labels')?.classList.toggle('hidden', !value);
+  }
+
+  get showLabels() { return this._showLabels !== false; }
+
+  exit() {
+    this.root.visible = false;
+    document.getElementById('orrery-labels')?.classList.add('hidden');
+  }
   dispose() { this.stage.scene.remove(this.root); }
 }
 
@@ -974,6 +1036,9 @@ export class SceneDirector {
       this.activeName = name;
       // Prime the scene so the first frame is not a pop.
       next.update(0, 0.016);
+      // Let the controller attach live readouts to a scene that may have been
+      // built lazily, long after its controls were wired.
+      this.onScene?.(name, next);
       previous?.exit?.();
       this.dispatchFocus();
     } finally {

@@ -72,6 +72,9 @@ async function init() {
     stage = new Stage(canvas, { onFailure: handleGfxFailure });
     stage.pointer = { x: 0, y: 0 };
     director = new SceneDirector(stage);
+    director.onScene = (name, scene) => {
+      if (name === 'orrery') attachOrreryReadout(scene);
+    };
   } catch (error) {
     console.warn('ORBITAL: WebGL unavailable', error);
     handleGfxFailure();
@@ -106,6 +109,11 @@ async function init() {
 
   stage.setQuality($('#quality').value);
   stage.setMotion(state.motion);
+
+  // Drive the active scene from the render loop. Without this the orrery clock
+  // never advances and nothing on the story page moves.
+  stage.onFrame((time, delta) => director?.update(time, delta));
+
   stage.start();
 
   setProgress(0.95, 'Ready.');
@@ -340,7 +348,7 @@ function wireOrrery() {
       scene.belts?.forEach((b) => { b.visible = v; });
     }],
     ['toggle-log', 'logScale', (v) => director.scenes.orrery.setLogScale(v)],
-    ['toggle-labels', 'showLabels', () => {}],
+    ['toggle-labels', 'showLabels', (v) => { director.scenes.orrery.showLabels = v; }],
   ];
   for (const [id, , apply] of toggles) {
     const input = $(`#${id}`);
@@ -360,13 +368,23 @@ function wireOrrery() {
 
 function updateOrreryReadout() {
   const scene = director?.scenes.orrery;
-  if (!scene) return;
+  if (scene) attachOrreryReadout(scene);
+}
+
+/**
+ * Bind the orrery panel to a scene instance. Called both when the controls are
+ * wired and every time the director activates the scene, because the orrery is
+ * built lazily the first time its chapter is scrolled into view.
+ */
+function attachOrreryReadout(scene) {
   scene.onReadout = (data) => {
     $('#orrery-focus').textContent = data.name;
     $('#orrery-dist').textContent = data.distance;
     $('#orrery-speed-now').textContent = data.speed;
     $('#orrery-light').textContent = data.light;
-    $('#orrery-perihelion').textContent = data.date.toLocaleDateString('en-GB', { year: 'numeric', month: 'short', day: 'numeric' });
+    $('#orrery-perihelion').textContent = data.perihelion
+      ? data.perihelion.toLocaleDateString('en-GB', { year: 'numeric', month: 'short', day: 'numeric' })
+      : '—';
   };
   scene.updateReadout();
 }

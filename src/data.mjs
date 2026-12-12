@@ -708,6 +708,27 @@ export function trueAnomaly(meanAnomaly, eccentricity) {
  */
 const J2000 = Date.UTC(2000, 0, 1, 12);
 
+/**
+ * Date of the next perihelion passage at or after `from`.
+ *
+ * Mean anomaly is zero at perihelion, so we solve for the next time the mean
+ * longitude catches up with the perihelion longitude and convert back to days.
+ */
+export function nextPerihelion(body, from = new Date()) {
+  if (!body.a || !body.period) return null;
+  const days = (from.getTime() - J2000) / 86400000;
+  const rate = 360 / (body.period * 365.25);          // degrees per day
+  const omega = body.perihelion ?? 0;
+  const meanLongitude = (body.longitude0 ?? 0) + rate * days;
+
+  // How far past the last perihelion are we, in degrees, wrapped to [0, 360)?
+  const sincePerihelion = ((meanLongitude - omega) % 360 + 360) % 360;
+  const remaining = sincePerihelion === 0 ? 0 : 360 - sincePerihelion;
+  const daysUntil = remaining / rate;
+
+  return new Date(from.getTime() + daysUntil * 86400000);
+}
+
 export function orbitalPosition(body, date = new Date()) {
   if (!body.a || !body.period) return { x: 0, y: 0, z: 0, r: 0, angle: 0 };
   const days = (date.getTime() - J2000) / 86400000;
