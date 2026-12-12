@@ -3,3 +3,8 @@ public/
 test-results/
 playwright-report/
 dist/
+
+# Local screenshots and scratch images
+ss.png
+img.jpeg
+*.jpeg
