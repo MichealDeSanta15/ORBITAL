@@ -71,8 +71,15 @@ the same data as the story page.
 - **Keyboard navigation** — `J`/`K` or `PageUp`/`PageDown` walk chapters, `1`–`0`
   jump straight to one, `Home`/`End` to the ends.
 - **Scroll motion** — parallax, pinned hero, per-word headline reveals driven by
-  CSS `animation-timeline: view()`, and a magnetic cursor that leans toward
-  controls. All of it collapses to static under `prefers-reduced-motion`.
+  CSS `animation-timeline: view()`, a magnetic cursor that leans toward controls,
+  counters that count up as they enter, a scene veil on chapter change, and a
+  drifting aurora backdrop. All of it collapses to static under
+  `prefers-reduced-motion`.
+- **Editorial layout** — display type to 11rem, an infinite marquee of worlds, a
+  bento mission grid, and oversized ghost chapter numerals.
+- **Hotspots** — Olympus Mons, Valles Marineris, Tycho, Maxwell Montes and
+  Caloris are plotted from real coordinates on the spinning globe, back-face
+  culled and fading as they turn away.
 - **Atlas instruments** — a day-length dial, a log-scale year ring, a
   temperature gauge and atmosphere composition bars, all derived from each
   body's own numbers. Drag the globe to spin it; a flick carries inertia.

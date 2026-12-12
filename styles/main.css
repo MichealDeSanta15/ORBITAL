@@ -738,10 +738,11 @@ input[type='range']::-moz-range-thumb { width: 12px; height: 12px; border: 0; bo
   background: radial-gradient(circle at 80% 0%, rgba(255, 184, 77, 0.16), transparent 60%);
   opacity: 0; transition: opacity 0.45s;
 }
-.mission-card:hover { transform: translateY(-6px); border-color: rgba(255, 184, 77, 0.4); }
+.mission-card:hover { border-color: rgba(255, 184, 77, 0.4); }
+/* The lift is handled by .tilt so the two transforms do not fight. */
 .mission-card:hover::after { opacity: 1; }
 .mission-card > * { position: relative; z-index: 1; }
-.mission-art { font-size: 52px; line-height: 1; height: 80px; display: flex; align-items: center; color: var(--solar); opacity: 0.85; transition: transform 0.5s var(--ease); }
+.mission-art { font-size: 44px; line-height: 1; height: 56px; display: flex; align-items: center; color: var(--solar); opacity: 0.85; transition: transform 0.5s var(--ease); }
 .mission-card:hover .mission-art { transform: translateX(6px) rotate(-6deg); }
 .mission-title { display: flex; justify-content: space-between; align-items: baseline; font-family: var(--display); font-size: 20px; letter-spacing: -0.03em; }
 .mission-title i { font-style: normal; color: var(--solar); font-size: 14px; }

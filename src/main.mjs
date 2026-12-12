@@ -596,7 +596,7 @@ const MISSION_CARDS = [
 function buildMissions() {
   const grid = $('#mission-grid');
   grid.innerHTML = MISSION_CARDS.map((card) => `
-    <button class="mission-card reveal" ${card.slug ? `data-article="${card.slug}"` : 'data-external="1"'}>
+    <button class="mission-card tilt reveal" ${card.slug ? `data-article="${card.slug}"` : 'data-external="1"'}>
       <p class="eyebrow">${card.meta}</p>
       <span class="mission-art" aria-hidden="true">${card.art}</span>
       <span class="mission-title">${card.title}<i aria-hidden="true">↗</i></span>
