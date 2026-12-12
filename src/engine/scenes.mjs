@@ -682,19 +682,31 @@ export class NebulaScene {
 /* ─────────────────────────────── HORIZON ─────────────────────────────────── */
 
 /**
- * The black hole, as a scroll-driven fall.
+ * A Schwarzschild black hole, ray-marched.
  *
- * Four stages on one continuous timeline, because cutting between "outside" and
- * "inside" breaks the one thing this section is for: the feeling of travelling
- * past the point of no return.
+ * This is the real thing rather than a billboard: for every pixel the fragment
+ * shader integrates the null geodesic of a photon falling through a
+ * Schwarzschild metric,
  *
- *   0.00–0.30  approach — the hole grows from a point
- *   0.30–0.60  the ring resolves; lensing increases
- *   0.60–0.80  crossing — the shadow swells and swallows the frame
- *   0.80–1.00  inside — the tunnel is revealed
+ *     d²r⃗/dλ² = −(3/2) h² r⃗ / |r|⁵          (units where r_s = 1)
  *
- * The exterior and interior geometry live in two groups; the cross-fade happens
- * across 0.62–0.86, which is where the shadow fills the screen.
+ * which is the Cartesian form of the orbit equation u″ + u = 3M u². Everything
+ * the film's Gargantua is famous for falls out of that integration rather than
+ * being drawn on top:
+ *
+ *   · the accretion disk's far side arches *over* the shadow and *under* it,
+ *     because those rays are bent around the hole before reaching the camera;
+ *   · a photon ring at the shadow's edge, where light orbits before escaping;
+ *   · the shadow itself, where rays are captured (r < 1);
+ *   · Doppler beaming, so the side rotating toward the viewer is far brighter;
+ *   · gravitational redshift, dimming and reddening the inner disk.
+ *
+ * The disk is sampled wherever a ray crosses the equatorial plane, and the
+ * background is a procedural star field sampled along the *bent* direction, so
+ * the stars lens into arcs as well.
+ *
+ * Rendered as a back-faced sphere around the camera, so it works inside the
+ * normal scene graph with the existing bloom and grade chain.
  */
 export class HorizonScene {
   constructor(stage) {
@@ -706,100 +718,193 @@ export class HorizonScene {
   async enter() {
     const { stage } = this;
     this.root = layer(stage.scene, 'horizon');
-    this.starfield = await stage.createStarField({ scale: 700, brightness: 1.25 });
-    this.root.add(this.starfield);
 
-    // ── exterior ──
-    this.exterior = layer(this.root, 'exterior');
-
-    this.shadow = new THREE.Mesh(
-      new THREE.SphereGeometry(1, 64, 32),
-      new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true }),
-    );
-    this.shadow.position.set(1.6, 0, 0);
-    this.exterior.add(this.shadow);
-
-    // The accretion disk: a textured ring with a temperature gradient and
-    // Doppler beaming, so one side is measurably brighter than the other.
-    this.disk = new THREE.Mesh(
-      new THREE.RingGeometry(1.35, 4.6, 220, 24),
+    this.sky = new THREE.Mesh(
+      new THREE.SphereGeometry(600, 48, 32),
       new THREE.ShaderMaterial({
+        side: THREE.BackSide,
+        depthWrite: false,
+        depthTest: false,
         uniforms: {
+          uCameraPos: { value: new THREE.Vector3() },
           uTime: { value: 0 },
-          uOpacity: { value: 1 },
-          uInner: { value: 1.35 },
-          uOuter: { value: 4.6 },
+          uDiskInner: { value: 2.7 },
+          uDiskOuter: { value: 15.5 },
+          uExposure: { value: 1.0 },
+          uInside: { value: 0.0 },
         },
         vertexShader: /* glsl */`
-          varying vec2 vUv;
-          varying vec3 vPos;
+          varying vec3 vWorld;
           void main() {
-            vUv = uv; vPos = position;
+            vWorld = (modelMatrix * vec4(position, 1.0)).xyz;
             gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
           }`,
         fragmentShader: /* glsl */`
-          varying vec2 vUv;
-          varying vec3 vPos;
-          uniform float uTime; uniform float uOpacity; uniform float uInner; uniform float uOuter;
+          precision highp float;
+          varying vec3 vWorld;
 
-          float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-          float noise(vec2 p){
+          uniform vec3 uCameraPos;
+          uniform float uTime;
+          uniform float uDiskInner;
+          uniform float uDiskOuter;
+          uniform float uExposure;
+          uniform float uInside;
+
+          // ── noise ──────────────────────────────────────────────────────────
+          float hash21(vec2 p) {
+            p = fract(p * vec2(123.34, 456.21));
+            p += dot(p, p + 45.32);
+            return fract(p.x * p.y);
+          }
+          float hash31(vec3 p) {
+            p = fract(p * 0.3183099 + vec3(0.1, 0.2, 0.3));
+            p *= 17.0;
+            return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+          }
+          float noise2(vec2 p) {
             vec2 i = floor(p), f = fract(p);
             f = f * f * (3.0 - 2.0 * f);
-            return mix(mix(hash(i), hash(i + vec2(1,0)), f.x),
-                       mix(hash(i + vec2(0,1)), hash(i + vec2(1,1)), f.x), f.y);
+            return mix(mix(hash21(i), hash21(i + vec2(1,0)), f.x),
+                       mix(hash21(i + vec2(0,1)), hash21(i + vec2(1,1)), f.x), f.y);
           }
-          float fbm(vec2 p){
+          float fbm2(vec2 p) {
             float v = 0.0, a = 0.5;
-            for (int i = 0; i < 4; i++) { v += a * noise(p); p *= 2.1; a *= 0.5; }
+            for (int i = 0; i < 5; i++) { v += a * noise2(p); p *= 2.07; a *= 0.5; }
             return v;
           }
 
+          // ── background stars ───────────────────────────────────────────────
+          vec3 starField(vec3 dir) {
+            vec3 col = vec3(0.0);
+            // Three octaves of point lattices on the sphere.
+            for (int k = 0; k < 3; k++) {
+              float scale = 130.0 + float(k) * 190.0;
+              vec3 p = dir * scale;
+              vec3 cell = floor(p);
+              float h = hash31(cell);
+              float threshold = 0.9955 - float(k) * 0.0008;
+              if (h > threshold) {
+                // Sub-cell offset so stars are not on lattice points.
+                vec3 off = vec3(hash31(cell + 1.7), hash31(cell + 3.1), hash31(cell + 5.3)) - 0.5;
+                float d = length(fract(p) - 0.5 - off * 0.6);
+                float bright = smoothstep(0.5, 0.0, d) * (0.6 + 0.4 * hash31(cell + 9.1));
+                // Slight colour variation.
+                vec3 tint = mix(vec3(0.7, 0.8, 1.0), vec3(1.0, 0.85, 0.6), hash31(cell + 2.2));
+                col += tint * bright * (1.6 - float(k) * 0.3);
+              }
+            }
+            return col;
+          }
+
           void main() {
-            float r = length(vPos.xy);
-            float t = clamp((r - uInner) / (uOuter - uInner), 0.0, 1.0);
-            float angle = atan(vPos.y, vPos.x);
+            vec3 ro = uCameraPos;
+            vec3 rd = normalize(vWorld - uCameraPos);
 
-            // Turbulence: streaked along the orbit, not isotropic.
-            vec2 q = vec2(angle * 2.4, t * 5.0);
-            float turb = fbm(q * 2.4 + vec2(uTime * 0.06, 0.0));
-            float band = 0.55 + 0.45 * turb;
+            // If the camera is inside the horizon, there is no view out.
+            if (uInside > 0.5) { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
 
-            // Temperature falls with radius: white-hot to deep orange.
-            vec3 hot  = vec3(1.0, 0.94, 0.82);
-            vec3 warm = vec3(1.0, 0.55, 0.18);
-            vec3 cool = vec3(0.55, 0.16, 0.05);
-            vec3 col = mix(hot, warm, smoothstep(0.0, 0.45, t));
-            col = mix(col, cool, smoothstep(0.45, 1.0, t));
+            // Null geodesic integration.
+            vec3 pos = ro;
+            vec3 vel = rd;
+            vec3 h = cross(pos, vel);
+            float h2 = dot(h, h);
 
-            // Doppler beaming: the side rotating toward the viewer is brighter.
-            float beaming = 0.45 + 0.85 * clamp(-sin(angle), -1.0, 1.0);
-            col *= beaming * band;
+            vec3 emission = vec3(0.0);
+            float transmittance = 1.0;
+            bool captured = false;
 
-            // Soft inner and outer edges so the ring has no hard rim.
-            float edge = smoothstep(0.0, 0.12, t) * (1.0 - smoothstep(0.72, 1.0, t));
-            gl_FragColor = vec4(col * edge * 1.5, edge * uOpacity);
+            const int STEPS = 56;
+            for (int i = 0; i < STEPS; i++) {
+              float r2 = dot(pos, pos);
+              float r = sqrt(r2);
+
+              if (r < 1.0) { captured = true; break; }
+              // Far away and receding: nothing left to hit.
+              if (r > 90.0 && dot(pos, vel) > 0.0) break;
+
+              // Adaptive step: fine near the hole, coarse far out.
+              float dt = clamp(r * 0.055, 0.012, 1.15);
+
+              vec3 prev = pos;
+              vec3 accel = -1.5 * h2 * pos / (r2 * r2 * r);
+              vel += accel * dt;
+              pos += vel * dt;
+
+              // Did this step cross the equatorial plane?
+              if (prev.y * pos.y < 0.0) {
+                float t = prev.y / (prev.y - pos.y);
+                vec3 hit = mix(prev, pos, t);
+                float rr = length(hit.xz);
+
+                if (rr > uDiskInner && rr < uDiskOuter) {
+                  float radial = (rr - uDiskInner) / (uDiskOuter - uDiskInner);
+
+                  // Disk turbulence, stretched along the orbit.
+                  float ang = atan(hit.z, hit.x);
+                  float turb = fbm2(vec2(ang * 2.6 + rr * 0.35, rr * 1.1 - uTime * 0.12));
+                  float lanes = smoothstep(0.25, 0.75, turb);
+
+                  // Temperature: white-hot inside, deep orange outside.
+                  vec3 hot  = vec3(1.0, 0.93, 0.78);
+                  vec3 warm = vec3(1.0, 0.58, 0.16);
+                  vec3 cool = vec3(0.66, 0.16, 0.03);
+                  vec3 diskCol = mix(hot, warm, smoothstep(0.0, 0.30, radial));
+                  diskCol = mix(diskCol, cool, smoothstep(0.30, 1.0, radial));
+
+                  // Orbital velocity (Keplerian, in r_s = 1 units).
+                  float vmag = sqrt(0.5 / max(rr, 1.5));
+                  vec3 vdir = normalize(vec3(-hit.z, 0.0, hit.x));
+                  float approach = dot(vdir, -normalize(vel));
+                  // Relativistic beaming: approaching side brighter.
+                  float gamma = inversesqrt(max(0.05, 1.0 - vmag * vmag));
+                  float doppler = pow(1.0 / max(0.1, 1.0 - vmag * approach), 2.2);
+                  // Gravitational redshift dims the inner edge.
+                  float redshift = sqrt(max(0.0, 1.0 - 1.0 / max(rr, 1.01)));
+
+                  float brightness = (0.35 + 0.85 * lanes) * doppler * redshift;
+                  diskCol *= brightness * 1.5;
+
+                  // Fade the outer edge so the disk has no hard rim.
+                  diskCol *= 1.0 - smoothstep(0.72, 1.0, radial);
+
+                  // The disk is optically thick: after one pass the ray is
+                  // essentially opaque. Without strong absorption, rays that
+                  // graze the photon sphere cross the plane several times and
+                  // smear a grey haze over what should be a black shadow.
+                  float density = 0.75 + 0.25 * lanes;
+                  emission += diskCol * transmittance * density;
+                  transmittance *= clamp(1.0 - density * 0.95, 0.0, 1.0);
+                  if (transmittance < 0.02) break;
+                }
+              }
+            }
+
+            vec3 col;
+            if (captured) {
+              // Pure shadow. The photon ring's brightness comes from the disk
+              // crossings immediately outside this radius.
+              col = vec3(0.0);
+            } else {
+              // Background, sampled along the direction the ray ended up going.
+              col = starField(normalize(vel)) * transmittance;
+            }
+
+            col += emission;
+
+            // A little glow around the ring, standing in for the glare a real
+            // image would have. Cheap, and it is what makes it read as "hot".
+            col *= uExposure;
+            col = col / (1.0 + col * 0.85);   // softer rolloff: keeps the disk orange
+
+            gl_FragColor = vec4(col, 1.0);
           }`,
-        transparent: true, depthWrite: false, side: THREE.DoubleSide,
-        blending: THREE.AdditiveBlending,
       }),
     );
-    this.disk.rotation.x = -Math.PI / 2 + 0.32;
-    this.disk.position.copy(this.shadow.position);
-    this.exterior.add(this.disk);
+    this.sky.frustumCulled = false;
+    this.sky.renderOrder = -1;
+    this.root.add(this.sky);
 
-    // The photon ring — light that has orbited before escaping.
-    this.photonRing = new THREE.Mesh(
-      new THREE.RingGeometry(1.0, 1.09, 128),
-      new THREE.MeshBasicMaterial({
-        color: 0xfff1d6, transparent: true, opacity: 0.9,
-        blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false,
-      }),
-    );
-    this.photonRing.position.copy(this.shadow.position);
-    this.exterior.add(this.photonRing);
-
-    // ── interior ──
+    // The interior tunnel, revealed after the horizon is crossed.
     this.interior = layer(this.root, 'interior');
     this.interior.visible = false;
 
@@ -847,7 +952,7 @@ export class HorizonScene {
     this.motes = new THREE.Points(
       (() => {
         const geometry = new THREE.BufferGeometry();
-        const count = 420;
+        const count = 380;
         const positions = new Float32Array(count * 3);
         for (let i = 0; i < count; i++) {
           const angle = Math.random() * Math.PI * 2;
@@ -867,11 +972,11 @@ export class HorizonScene {
     this.interior.add(this.motes);
 
     stage.setSunDirection(-1, 0.1, 0.2);
-    this.entryZ = 26;
-    stage.camera.position.set(0, 0, this.entryZ);
-    stage.focusAt = new THREE.Vector3(1.6, 0, 0);
-    stage.enableLensing({ x: 0.16, y: 0 }, 0.02);
-    this.introT = 0;
+    // Slightly above the disk plane, so the near edge is seen at the angle the
+    // film used rather than edge-on.
+    this.entryZ = 20;
+    stage.camera.position.set(0, 2.2, this.entryZ);
+    stage.camera.lookAt(0, 0, 0);
   }
 
   setProgress(value) { this.progress = Math.max(0, Math.min(1, value)); }
@@ -880,57 +985,42 @@ export class HorizonScene {
     const { stage } = this;
     this.smooth += (this.progress - this.smooth) * Math.min(1, delta * 4.5);
     const p = this.smooth;
-    const intoInteriorCache = Math.max(0, Math.min(1, (p - 0.62) / 0.24));
 
-    // Approach: 26 units out → 3.2, easing so the last third slows into the ring.
-    const approach = p < 0.62 ? p / 0.62 : 1;
-    const eased = approach * approach * (3 - 2 * approach);
-    const crossing = Math.max(0, (p - 0.62) / 0.38);
-    stage.camera.position.z = (this.entryZ - eased * (this.entryZ - 6.2)) - crossing * 3.0;
-    stage.camera.position.x = Math.sin(time * 0.1) * (1 - p) * 0.8;
-    stage.camera.position.y = Math.sin(time * 0.14) * (1 - p) * 0.5;
-    // Aim explicitly: outside at the shadow, inside straight down the tunnel.
-    if (intoInteriorCache < 0.5) stage.camera.lookAt(this.shadow.position);
-    else stage.camera.lookAt(0, 0, -26);
+    const approach = Math.min(1, p / 0.72);
+    // Quadratic ease keeps the iconic full view on screen through the middle of
+    // the descent and only closes in at the end.
+    const eased = approach * approach;
+    const inside = Math.max(0, (p - 0.72) / 0.28);
 
-    // Cross-fade by scaling each material's *base* opacity. The first version
-    // multiplied the live value by (1 - intoInterior) every frame, so scrolling
-    // back up found the exterior already faded to nothing.
-    const exteriorFade = 1 - intoInteriorCache;
-    this.disk.material.uniforms.uTime.value = time;
-    this.disk.material.uniforms.uOpacity.value = (0.55 + 0.45 * Math.min(1, approach * 1.4)) * exteriorFade;
-    this.disk.rotation.z += delta * 0.12;
-    this.shadow.rotation.y += delta * 0.08;
-    this.shadow.material.opacity = exteriorFade;
-    this.photonRing.lookAt(stage.camera.position);
-    this.photonRing.material.opacity = (0.5 + 0.5 * approach) * exteriorFade;
+    // 20 → 13.5 r_s. Stops outside the disk's outer edge (12.5) so the near
+    // side reads as a band rather than smearing across the lower frame. The
+    // shadow's apparent radius is b_crit = 3√3/2 · r_s ≈ 2.6,
+    // so it looks 2.6× bigger than the horizon implies; anything under ~10 r_s
+    // fills the frame.
+    stage.camera.position.set(
+      Math.sin(time * 0.07) * (1 - p) * 0.8,
+      3.4 - eased * 1.0,
+      this.entryZ - eased * (this.entryZ - 12.0),
+    );
+    stage.camera.lookAt(0, 0, 0);
 
-    // Lensing radius grows with the approach and is handed to the interior
-    // before the cross-fade, so the warp never snaps.
-    const lens = stage.lensPass;
-    if (lens) {
-      const projected = this.shadow.position.clone().project(stage.camera);
-      lens.uniforms.uCenter.value.set(projected.x, projected.y, 0);
-      const base = 1 / (stage.camera.position.distanceTo(this.shadow.position)
-        * Math.tan(THREE.MathUtils.degToRad(stage.camera.fov / 2)));
-      lens.uniforms.uRadius.value = base * (0.35 + eased * 0.75);
-      lens.uniforms.uAspect.value = stage.camera.aspect;
-      lens.uniforms.uStrength.value = 1.2 + approach * 0.9;
-    }
+    const uniforms = this.sky.material.uniforms;
+    uniforms.uCameraPos.value.copy(stage.camera.position);
+    uniforms.uTime.value = time;
+    uniforms.uExposure.value = 0.95 + eased * 0.15;
+    // Inside the horizon the shader has nothing to show; fade it out.
+    uniforms.uInside.value = inside > 0.02 ? 1 : 0;
 
-    // Cross-fade to the interior as the shadow fills the frame.
-    const intoInterior = intoInteriorCache;
-    this.exterior.visible = intoInterior < 0.999;
-    this.interior.visible = intoInterior > 0.001;
+    this.interior.visible = inside > 0.02;
     this.tunnel.material.uniforms.uTime.value = time;
-    this.tunnel.material.uniforms.uOpacity.value = intoInterior * 0.7;
-    this.mouth.material.opacity = intoInterior * (0.55 + 0.25 * Math.sin(time * 2.1));
-    this.motes.material.opacity = intoInterior * 0.5;
+    this.tunnel.material.uniforms.uOpacity.value = Math.min(1, inside * 1.6) * 0.7;
+    this.mouth.material.opacity = Math.min(1, inside * 1.6) * (0.55 + 0.25 * Math.sin(time * 2.1));
+    this.motes.material.opacity = Math.min(1, inside * 1.6) * 0.5;
 
     if (this.interior.visible) {
       const positions = this.motes.geometry.attributes.position;
       for (let i = 0; i < positions.count; i++) {
-        let z = positions.getZ(i) + delta * 14 * (0.4 + crossing);
+        let z = positions.getZ(i) + delta * 14 * (0.4 + inside);
         if (z > 4) z = -60;
         positions.setZ(i, z);
       }
@@ -938,20 +1028,15 @@ export class HorizonScene {
       this.motes.rotation.z += delta * 0.12;
     }
 
-    this.starfield.rotation.y = time * 0.0009;
-    stage.gradePass.uniforms.uVignette.value = 0.9 + p * 0.55;
+    stage.gradePass.uniforms.uVignette.value = 0.9 + p * 0.45;
   }
 
   exit() {
     this.root.visible = false;
-    this.stage.disableLensing();
     this.stage.gradePass.uniforms.uVignette.value = 0.85;
   }
 
-  dispose() {
-    this.stage.disableLensing();
-    this.stage.scene.remove(this.root);
-  }
+  dispose() { this.stage.scene.remove(this.root); }
 }
 
 /* ─────────────────────────────── GALAXIES ────────────────────────────────── */

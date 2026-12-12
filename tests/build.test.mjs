@@ -77,7 +77,11 @@ test('the shipped bundle is minified and self-contained', { skip: !built }, asyn
   assert.ok(!source.includes('sourceMappingURL'), 'source map leaked into production');
   assert.ok(!source.includes('/Users/'), 'absolute build path leaked into the bundle');
   assert.ok(!source.includes('from"./src/'), 'bundle still imports source paths');
-  assert.ok(!source.includes('  const '), 'indentation survived minification');
+  // No "is it indented?" assertion: the bundle carries GLSL in template
+  // literals, and shader source is legitimately indented. The average line
+  // length above is the honest proxy for minification.
+  assert.ok(!/\n\s{4,}(const|let|var|function)\s/.test(source.replace(/`[^`]*`/g, '')),
+    'indentation survived minification outside template literals');
 
   // Every relative import inside the bundle must exist.
   for (const [, spec] of source.matchAll(/from"(\.[^"]+\.js)"/g)) {

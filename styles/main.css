@@ -1896,3 +1896,22 @@ body:has(dialog[open]) { overflow: hidden; }
   .deep-track { width: 92vw; height: 68svh; }
   .deep-rail { display: none; }
 }
+
+/* The black hole is the subject, so its copy sits low and left and the hole
+   keeps the upper right. Centred copy over a centred subject hides both. */
+#horizon .beat {
+  align-content: end;
+  justify-items: start;
+  text-align: left;
+  padding-bottom: clamp(24px, 9vh, 90px);
+  padding-left: clamp(8px, 3vw, 44px);
+  background: radial-gradient(ellipse 74% 62% at 24% 82%,
+    rgba(4, 6, 10, 0.94) 0%,
+    rgba(4, 6, 10, 0.68) 52%,
+    rgba(4, 6, 10, 0) 82%);
+}
+#horizon .beat .body { max-width: 46ch; }
+#horizon .beat .display { max-width: 16ch; }
+
+/* And the visual is nudged up so it clears the copy block. */
+#horizon .deep-track { height: min(74svh, 720px); }
