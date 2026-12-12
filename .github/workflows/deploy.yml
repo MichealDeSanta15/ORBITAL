@@ -31,7 +31,11 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          # jsdom 31 declares `^22.22.2 || ^24.15.0 || >=26.0.0`, and its undici
+          # uses zlib.createZstdDecompress, which does not exist before Node 22.
+          # Pinning 20 made `npm run verify` crash in the jsdom harness after
+          # all 64 tests had passed.
+          node-version: 26
           cache: npm
 
       - name: Install

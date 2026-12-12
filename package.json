@@ -17,7 +17,7 @@
     "verify": "node scripts/run.mjs build test check:main check:explore check:credits"
   },
   "engines": {
-    "node": ">=20"
+    "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
   },
   "dependencies": {
     "three": "0.170.0"

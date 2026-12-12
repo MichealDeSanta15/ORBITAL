@@ -150,7 +150,7 @@ boots with no network at all.
 
 | | |
 |---|---|
-| **Node.js** | 20 or newer (`node --version`) |
+| **Node.js** | 26, or 24.15+, or 22.22+ (`node --version`) — this is what jsdom 31 requires |
 | **npm** | 10 or newer (ships with Node) |
 | **A browser** | any current Chrome, Edge, Firefox or Safari, with WebGL 2 |
 | **Disk** | ~250 MB (mostly `node_modules`) + 12 MB of build output |
