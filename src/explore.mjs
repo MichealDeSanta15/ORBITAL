@@ -171,6 +171,7 @@ function selectTarget(id, { fromFlight = false } = {}) {
     $('#target-tagline').textContent = 'Eight planets, five dwarf planets, one star.';
     $('#target-blurb').textContent =
       'Distances are compressed by a power law so Mercury and Neptune fit in one frame, and radii by a square root so the Moon stays visible. Switch to true distance scale to see the real — enormous — spacing.';
+    $('#target-announce').textContent = 'The Solar System. All eight planets, five dwarf planets, one star.';
     $('#target-stats').innerHTML = [
       ['Star', 'The Sun, 1.989 × 10³⁰ kg'],
       ['Planets', '8'],
@@ -190,6 +191,8 @@ function selectTarget(id, { fromFlight = false } = {}) {
   $('#target-name').textContent = body.name;
   $('#target-tagline').textContent = body.tagline;
   $('#target-blurb').textContent = body.blurb;
+
+  $('#target-announce').textContent = `${body.name}. ${body.type.split('·')[0].trim()}. ${body.tagline}`;
 
   const stats = [
     ['Diameter', body.diameter],

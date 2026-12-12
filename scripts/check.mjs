@@ -698,7 +698,11 @@ if (mode === 'main') {
     const before = $('#target-name').textContent;
     click(next);
     advanceFrames(4);
-    check('the next button changes target', $('#target-name').textContent !== before,
+    check('targeting a world announces the change',
+    ($('#target-announce')?.textContent ?? '').length > 3,
+    $('#target-announce')?.textContent);
+
+  check('the next button changes target', $('#target-name').textContent !== before,
       `${before} → ${$('#target-name').textContent}`);
 
     const prev = $('#btn-prev');

@@ -52,6 +52,9 @@
 
     <!-- Inspector -->
     <section class="panel inspector-panel" aria-labelledby="target-name">
+      <!-- Announced once per selection; the arrow keys walk the target list, and
+           without this a screen reader hears nothing change. -->
+      <p class="sr-only" aria-live="polite" id="target-announce"></p>
       <div class="panel-head">
         <p class="eyebrow" id="target-type">SOL SYSTEM</p>
         <span class="live-dot" id="target-lock" title="Tracking"></span>
