@@ -858,17 +858,34 @@ function renderCompare() {
   const host = $('#body-extra');
   if (!state.compare) { selectBody(state.body); return; }
   const body = bodies[state.body];
-  const maxRadius = 700000; // Sun
-  const earthPct = (bodies.earth.radiusKm / maxRadius) * 100;
-  const thisPct = Math.max(0.4, (body.radiusKm / maxRadius) * 100);
+
+  // Radius spans five orders of magnitude from a small moon to the Sun, so a
+  // linear bar is useless. Map diameter to a log scale with the Sun as the
+  // ceiling: Earth lands near 70%, Jupiter near 90%, the Moon near 45%.
+  const maxDiameter = 1_392_700;                       // Sun, km
+  const scale = (km) => {
+    const clamped = Math.max(10, km);
+    return 8 + (Math.log10(clamped) / Math.log10(maxDiameter)) * 92;
+  };
+
+  const rows = [
+    { name: 'Earth', body: bodies.earth },
+    ...(body.id === 'earth' ? [] : [{ name: body.name, body }]),
+  ];
+
   host.innerHTML = `
     <div class="compare-wrap">
-      <p class="eyebrow">TRUE RELATIVE RADIUS</p>
-      <div class="compare-row"><span style="min-width:70px">Earth</span><div class="bar b" style="width:${Math.max(1, earthPct / maxRadius * 100 * 60)}%;min-width:4px"></div><span>${bodies.earth.diameter}</span></div>
-      <div class="compare-row"><span style="min-width:70px">${body.name}</span><div class="bar" style="width:${Math.max(1, thisPct / maxRadius * 100 * 60)}%;min-width:4px"></div><span>${body.diameter}</span></div>
+      <p class="eyebrow">TRUE RELATIVE DIAMETER (LOG SCALE)</p>
+      ${rows.map((row) => `
+        <div class="compare-row">
+          <span style="min-width:74px">${row.name}</span>
+          <div class="bar${row.name === 'Earth' ? ' b' : ''}" style="width:${scale(row.body.radiusKm * 2).toFixed(1)}%"></div>
+          <span>${row.body.diameter}</span>
+        </div>`).join('')}
       <p class="hint">${body.radiusKm > bodies.earth.radiusKm
         ? `${(body.radiusKm / bodies.earth.radiusKm).toFixed(2)}× Earth's radius.`
-        : `${(bodies.earth.radiusKm / body.radiusKm).toFixed(2)} Earths would fit across it.`}</p>
+        : `${(bodies.earth.radiusKm / body.radiusKm).toFixed(2)} Earths would fit across it.`}
+      </p>
     </div>`;
 }
 

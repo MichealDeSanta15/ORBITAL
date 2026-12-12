@@ -429,6 +429,18 @@ if (mode === 'main') {
       $('#body-name').textContent === 'Saturn', $('#body-name').textContent);
     check('clicking Saturn updates the pressed state',
       saturnButton.getAttribute('aria-pressed') === 'true');
+    check('compare size produces real bar widths', (() => {
+      const compare = $('#atlas-compare');
+      if (!compare) return false;
+      click(compare);
+      const bars = $$('#body-extra .bar');
+      if (bars.length < 2) return false;
+      const widths = bars.map((bar) => parseFloat(bar.style.width));
+      const ok = widths.every((w) => w > 0 && w <= 100) && new Set(widths).size === widths.length;
+      click(compare);           // back to facts
+      return ok;
+    })(), $$('#body-extra .bar').map((b) => b.style.width).join(', '));
+
     check('clicking Saturn swaps the accent colour',
       document_.documentElement.style.getPropertyValue('--solar').length > 0);
   }
