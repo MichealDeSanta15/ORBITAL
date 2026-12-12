@@ -16,6 +16,8 @@ import { registerServiceWorker } from './services/pwa.mjs';
 import { createGuide, answer as guideAnswer } from './services/guide.mjs';
 import { SkyView } from './services/sky.mjs';
 import { moonPhase, moonPhaseSvg } from './services/moon.mjs';
+import { initMotion, initMagneticCursor, splitForMotion } from './services/motion.mjs';
+import { factWidgets } from './services/instruments.mjs';
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -252,6 +254,31 @@ function buildAtlasIndex() {
   });
 }
 
+/**
+ * Draw the instrument widgets under the inspector's stat cards: day dial, year
+ * ring, temperature gauge and atmosphere bars. Everything is derived from the
+ * body's own numbers.
+ */
+function renderInstruments(body) {
+  const host = $('#body-instruments');
+  if (!host) return;
+  const widgets = factWidgets(body);
+
+  host.innerHTML = widgets.map((widget) => {
+    const visual = widget.svg ?? widget.html ?? '';
+    const isNarrative = widget.kind === 'atmosphere-low';
+    return `
+      <figure class="instrument instrument-${widget.kind}">
+        <figcaption>
+          <p class="instrument-title">${widget.title}</p>
+          ${isNarrative ? '' : `<p class="instrument-value">${widget.value}</p>`}
+        </figcaption>
+        <div class="instrument-visual">${visual}</div>
+        ${isNarrative ? `<p class="instrument-note">${widget.value}</p>` : ''}
+      </figure>`;
+  }).join('');
+}
+
 function selectBody(id, { scrollTo = false } = {}) {
   const body = bodies[id];
   if (!body) return;
@@ -280,16 +307,18 @@ function selectBody(id, { scrollTo = false } = {}) {
   $('#body-stats').innerHTML = stats.map(([term, value]) => `
     <div class="stat"><dt>${term}</dt><dd>${value}</dd></div>`).join('');
 
+  // Atmosphere, day length and orbital period moved into the instrument
+  // widgets above, so this grid keeps only what has no visual form.
   const data = [
-    ['Atmosphere', body.atmosphere],
-    ['Day length', body.dayLabel],
-    ['Orbital period', body.yearLabel],
     ['Known moons', String(body.moonCount)],
     ...(body.a ? [['Semi-major axis', `${body.a.toFixed(3)} AU`]] : []),
     ...(body.tilt ? [['Axial tilt', `${body.tilt.toFixed(2)}°`]] : []),
+    ...(body.parent ? [['Orbits', bodies[body.parent].name]] : []),
   ];
   $('#body-data').innerHTML = data.map(([term, value]) => `
     <div><dt>${term}</dt><dd>${value}</dd></div>`).join('');
+
+  renderInstruments(body);
 
   $('#body-extra').innerHTML = `
     <div class="compare-wrap">
@@ -451,6 +480,11 @@ function wireOrrery() {
     }],
     ['toggle-log', 'logScale', (v) => director.scenes.orrery.setLogScale(v)],
     ['toggle-labels', 'showLabels', (v) => { director.scenes.orrery.showLabels = v; }],
+    ['toggle-trails', 'showTrails', (v) => {
+      const scene = director.scenes.orrery;
+      scene.showTrails = v;
+      scene.buildTrails();
+    }],
   ];
   for (const [id, , apply] of toggles) {
     const input = $(`#${id}`);
@@ -463,6 +497,22 @@ function wireOrrery() {
     scene.cameraYaw = 0.6;
     scene.cameraDistance = 26;
     stage.camera.position.set(0, 16, 20);
+  });
+
+  // Click a planet in the orrery to make it the focus, and open its atlas entry.
+  const orreryCanvas = $('#stage');
+  orreryCanvas?.addEventListener('click', (event) => {
+    if (state.scene !== 'orrery') return;
+    const scene = director?.scenes.orrery;
+    const id = scene?.pickAt?.(event.clientX, event.clientY);
+    if (!id) return;
+    scene.setFocus(id);
+    const label = $('#render-status');
+    if (label) {
+      label.textContent = `Focused ${bodies[id].name}`;
+      label.classList.remove('done');
+      setTimeout(() => label.classList.add('done'), 2600);
+    }
   });
 
   updateOrreryReadout();
@@ -924,6 +974,7 @@ function wireAll() {
   wireGuide();
   wireSky();
   wireKeyboard();
+  wireMotion();
 
   addEventListener('scroll', onScroll, { passive: true });
   addEventListener('resize', () => {
@@ -1227,6 +1278,26 @@ function wireSky() {
     if (!event.target.closest('[data-close]')) return;
     dialog.close();
   });
+}
+
+/* ══════════════════════════════════════════════════════════════════════════════
+   Motion
+   ══════════════════════════════════════════════════════════════════════════════ */
+
+function wireMotion() {
+  // Split the big headlines so words can rise independently as they enter.
+  for (const heading of $$('.display.lg, .display.md')) splitForMotion(heading);
+
+  initMotion({
+    onProgress: (y) => {
+      const rail = $('#rail-progress');
+      if (rail) rail.style.setProperty('--p', '0');
+      // The rail fill tracks how far through the journey you are.
+      const max = document.documentElement.scrollHeight - innerHeight;
+      if (rail && max > 0) rail.style.setProperty('--p', (y / max).toFixed(4));
+    },
+  });
+  initMagneticCursor();
 }
 
 /* ══════════════════════════════════════════════════════════════════════════════

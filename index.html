@@ -108,13 +108,14 @@
 
   <!-- Section rail -->
   <aside class="rail" aria-label="Chapter navigation">
+    <span class="rail-progress" id="rail-progress" aria-hidden="true"></span>
     <ol id="rail-list"></ol>
   </aside>
 
   <main id="main">
     <!-- ══ 01 ORIGIN ══════════════════════════════════════════════════════ -->
     <section id="origin" class="chapter hero" data-scene="origin" aria-labelledby="origin-title">
-      <div class="hero-grid">
+      <div class="hero-grid" data-pin>
         <div class="hero-copy">
           <p class="eyebrow reveal"><span class="live-dot"></span> A FIELD GUIDE TO THE EXTRAORDINARY</p>
           <h1 id="origin-title" class="display reveal">BEYOND<br />THE <em>familiar.</em></h1>
@@ -126,7 +127,7 @@
             <a class="btn-ghost" href="#orrery">See the orrery</a>
           </div>
         </div>
-        <div class="hero-meta reveal">
+        <div class="hero-meta reveal" data-parallax="0.12">
           <div class="meta-card">
             <p class="eyebrow">LIVE TELEMETRY</p>
             <dl class="meta-list" id="hero-telemetry">
@@ -204,6 +205,8 @@
             </div>
           </div>
 
+          <div class="inspector-instruments" id="body-instruments"></div>
+
           <div class="inspector-extra" id="body-extra"></div>
 
           <dl class="data-grid" id="body-data"></dl>
@@ -258,6 +261,7 @@
           </div>
           <div class="control-group toggles">
             <label class="chip-toggle"><input type="checkbox" id="toggle-orbits" checked /><span>Orbits</span></label>
+            <label class="chip-toggle"><input type="checkbox" id="toggle-trails" checked /><span>Trails</span></label>
             <label class="chip-toggle"><input type="checkbox" id="toggle-labels" checked /><span>Labels</span></label>
             <label class="chip-toggle"><input type="checkbox" id="toggle-belts" checked /><span>Belts</span></label>
             <label class="chip-toggle"><input type="checkbox" id="toggle-log" checked /><span>Log scale</span></label>

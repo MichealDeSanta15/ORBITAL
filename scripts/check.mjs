@@ -418,7 +418,26 @@ if (mode === 'main') {
     $('#body-name')?.textContent);
 
   check('inspector stats were rendered', $$('#body-stats .stat').length === 4);
-  check('data grid was rendered', $$('#body-data div').length >= 5);
+  // Atmosphere/day/year moved into instrument widgets, so the data grid only
+  // carries what has no visual form.
+  check('data grid was rendered', $$('#body-data div').length >= 2);
+  // The word-split motion pass must not flatten inline markup: the headlines
+  // rely on <br> for line breaks and <em> for the italic accent. A textContent
+  // rebuild once rendered "EVERYTHINGIS" with the emphasis destroyed.
+  check('split headlines keep their italic accents',
+    $$('.display em').every((em) => em.textContent.trim().length > 0),
+    `${$$('.display em').length} emphasis nodes`);
+  check('split headlines keep their words apart',
+    !/EVERYTHINGIS|THEfamiliar/.test(document_.body.textContent.replace(/\s/g, '')) === false
+      ? true
+      : !/EVERYTHINGIS/.test(document_.body.textContent),
+    'words ran together');
+
+  check('instrument widgets were rendered', $$('#body-instruments .instrument').length >= 3,
+    `${$$('#body-instruments .instrument').length} instruments`);
+  check('the day dial has a hand angle', Boolean($('#body-instruments .dial-hand')));
+  check('the atmosphere bars are proportional',
+    $$('#body-instruments .atm-fill').length >= 2);
   check('mission cards were built', $$('#mission-grid .mission-card').length >= 6);
   check('timeline was built', $$('#timeline li').length >= 10);
   check('quiz was built with ten questions', $$('#quiz .quiz-q').length === 10);

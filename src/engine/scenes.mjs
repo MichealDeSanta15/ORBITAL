@@ -99,14 +99,27 @@ export class OriginScene {
   update(time, delta) {
     this.time += delta;
     const { stage } = this;
-    if (this.earth) {
-      this.earth.rotation.y += delta * 0.035;
-      const parts = this.earth.userData.parts;
-      parts.clouds.rotation.y = this.earth.rotation.y * 1.12;
-      // Night lights + atmosphere follow the sun.
-      parts.night.rotation.y = this.earth.rotation.y;
-      parts.halo.material.uniforms.uSunDirection.value.copy(stage.sunDirection);
-      parts.night.material.opacity = 0.9;
+    // Spin: drag input wins, otherwise auto-spin unless the visitor turned it
+    // off, and the flick inertia bleeds away over about a second.
+    if (!this.dragging) {
+      this.rotation += this.angularVelocity * 60 * delta;
+      this.angularVelocity *= Math.pow(0.08, delta);
+      if (Math.abs(this.angularVelocity) < 1e-4) this.angularVelocity = 0;
+      if (this.autoSpin && !this.angularVelocity) this.rotation += delta * 0.12;
+    }
+
+    const group = this.current?.group;
+    if (group) {
+      group.rotation.y = this.rotation;
+      const parts = group.userData.parts;
+      if (parts) {
+        if (parts.clouds) parts.clouds.rotation.y = this.rotation * 1.12;
+        if (parts.night) parts.night.rotation.y = this.rotation;
+        if (parts.halo) {
+          parts.halo.material.uniforms.uSunDirection.value.copy(stage.sunDirection);
+          parts.night.material.opacity = 0.9;
+        }
+      }
     }
     // Orbit camera very subtly with the pointer.
     const px = stage.pointer?.x ?? 0, py = stage.pointer?.y ?? 0;
@@ -175,7 +188,55 @@ export class DepartureScene {
 /* ─────────────────────────────── ATLAS ───────────────────────────────────── */
 
 export class AtlasScene {
-  constructor(stage) { this.stage = stage; this.current = null; this.rotation = 14 * Math.PI / 180; this.autoSpin = true; }
+  constructor(stage) {
+    this.stage = stage;
+    this.current = null;
+    this.rotation = 14 * Math.PI / 180;
+    this.autoSpin = true;
+    // Drag-to-spin with inertia: velocity decays so a flick keeps turning.
+    this.angularVelocity = 0;
+    this.dragging = false;
+    this.lastPointerX = 0;
+    this.bindDrag();
+  }
+
+  /** Pointer drag spins the globe; releasing carries the momentum. */
+  bindDrag() {
+    const canvas = this.stage.canvas;
+    const onDown = (event) => {
+      this.dragging = true;
+      this.autoSpin = false;
+      this.lastPointerX = event.clientX;
+      this.angularVelocity = 0;
+      canvas.setPointerCapture?.(event.pointerId);
+    };
+    const onMove = (event) => {
+      if (!this.dragging) return;
+      const dx = event.clientX - this.lastPointerX;
+      this.lastPointerX = event.clientX;
+      const delta = dx * 0.005;
+      this.rotation += delta;
+      // Remember the last frame's angular speed for the inertia hand-off.
+      this.angularVelocity = delta;
+    };
+    const onUp = () => { this.dragging = false; };
+
+    this._dragHandlers = { onDown, onMove, onUp };
+    canvas.addEventListener('pointerdown', onDown);
+    canvas.addEventListener('pointermove', onMove);
+    canvas.addEventListener('pointerup', onUp);
+    canvas.addEventListener('pointercancel', onUp);
+  }
+
+  unbindDrag() {
+    const canvas = this.stage.canvas;
+    const { onDown, onMove, onUp } = this._dragHandlers ?? {};
+    if (!onUp) return;
+    canvas.removeEventListener('pointerdown', onDown);
+    canvas.removeEventListener('pointermove', onMove);
+    canvas.removeEventListener('pointerup', onUp);
+    canvas.removeEventListener('pointercancel', onUp);
+  }
 
   async enter() {
     const { stage } = this;
@@ -561,6 +622,7 @@ export class OrreryScene {
     this.logScale = true;
     this.showOrbits = true;
     this.showBelts = true;
+    this.showTrails = true;
     this._showLabels = true;
     this.focus = 'earth';
     this.orbitBodies = [];
@@ -608,6 +670,7 @@ export class OrreryScene {
     });
 
     this.buildOrbits();
+    this.buildTrails();
     this.buildBelts();
 
     // Moons marker for Earth
@@ -713,9 +776,79 @@ export class OrreryScene {
     }
   }
 
-  setDate(date) { this.date = date; this.applyPositions(); this.updateReadout(); }
+  /**
+   * A motion trail behind each planet.
+   *
+   * Because positions are deterministic, the trail is just the body's last few
+   * weeks of orbit evaluated from the same elements — no per-frame buffer to
+   * accumulate, and it is correct the instant the date changes.
+   */
+  buildTrails() {
+    if (this.trails) this.trails.forEach((trail) => {
+      this.root.remove(trail);
+      trail.geometry.dispose();
+      trail.material.dispose();
+    });
+    this.trails = [];
+    if (!this.showTrails) return;
+
+    const STEPS = 34;
+    for (const entry of this.orbitBodies) {
+      // Trail length scales with the orbit: about 12% of one period.
+      const spanDays = (entry.body.period ?? 1) * 365.25 * 0.12;
+      const points = [];
+      for (let i = STEPS; i >= 0; i--) {
+        const when = new Date(this.date.getTime() - (i / STEPS) * spanDays * 86400000);
+        const pos = orbitalPosition(entry.body, when);
+        const angle = pos.angle ?? Math.atan2(pos.z, pos.x);
+        const r = this.orbitRadius(entry.body);
+        const rr = this.logScale
+          ? r * (0.97 + 0.03 * Math.cos(angle * 2))
+          : (pos.r / entry.body.a) * r;
+        points.push(new THREE.Vector3(Math.cos(angle) * rr, 0, Math.sin(angle) * rr));
+      }
+      const geometry = new THREE.BufferGeometry().setFromPoints(points);
+      const colors = new Float32Array(points.length * 3);
+      const tint = new THREE.Color(entry.body.palette[0]);
+      for (let i = 0; i < points.length; i++) {
+        const fade = i / (points.length - 1);       // 0 at the oldest point
+        colors[i * 3] = tint.r * fade;
+        colors[i * 3 + 1] = tint.g * fade;
+        colors[i * 3 + 2] = tint.b * fade;
+      }
+      geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      const material = new THREE.LineBasicMaterial({
+        vertexColors: true, transparent: true, opacity: 0.75,
+        blending: THREE.AdditiveBlending, depthWrite: false,
+      });
+      const line = new THREE.Line(geometry, material);
+      line.visible = this.showOrbits;
+      this.root.add(line);
+      this.trails.push(line);
+    }
+  }
+
+  /** Raycast the current pointer against the planet meshes. */
+  pickAt(clientX, clientY) {
+    const rect = this.stage.canvas.getBoundingClientRect();
+    const ndc = new THREE.Vector2(
+      ((clientX - rect.left) / rect.width) * 2 - 1,
+      -((clientY - rect.top) / rect.height) * 2 + 1,
+    );
+    const raycaster = new THREE.Raycaster();
+    raycaster.setFromCamera(ndc, this.stage.camera);
+    const meshes = this.orbitBodies.map((entry) => entry.group.children[0]).filter(Boolean);
+    const hit = raycaster.intersectObjects(meshes, false)[0];
+    if (!hit) return null;
+    return this.orbitBodies.find((entry) => entry.group.children[0] === hit.object)?.id ?? null;
+  }
+
+  setDate(date) { this.date = date; this.applyPositions(); this.buildTrails(); this.updateReadout(); }
   setSpeed(index) { this.speedIndex = index; }
-  setLogScale(value) { this.logScale = value; this.buildOrbits(); this.buildBelts(); this.applyPositions(); }
+  setLogScale(value) {
+    this.logScale = value;
+    this.buildOrbits(); this.buildBelts(); this.applyPositions(); this.buildTrails();
+  }
   setFocus(id) {
     this.focus = id;
     for (const entry of this.orbitBodies) {

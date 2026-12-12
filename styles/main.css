@@ -1271,3 +1271,145 @@ body:has(dialog[open]) { overflow: hidden; }
   text-shadow: 0 0 6px rgba(5, 7, 12, 0.9);
   transition: opacity 0.2s;
 }
+
+/* ══════════════════════════════════════════════════════════════════════════════
+   Motion layer
+   ══════════════════════════════════════════════════════════════════════════════ */
+
+/* Scroll-linked words: each word lifts in as its section enters. */
+.split-word {
+  display: inline-block;
+  transform: translate3d(0, 0.5em, 0);
+  opacity: 0;
+  animation: wordIn 0.9s var(--ease-out) forwards;
+  animation-delay: calc(var(--i, 0) * 45ms);
+  animation-timeline: view();
+  animation-range: entry 5% cover 26%;
+}
+@keyframes wordIn {
+  from { transform: translate3d(0, 0.5em, 0); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+
+/* Pinned sections: children lift and fade across the pin. */
+[data-pin] > * {
+  transform: translate3d(0, calc(var(--p, 0) * -18px), 0);
+  opacity: calc(1 - var(--p, 0) * 0.35);
+}
+
+/* Chapter rail progress fill. */
+.rail-progress {
+  position: absolute; left: 0; top: 0; bottom: 0; width: 1px;
+  background: linear-gradient(to bottom, var(--solar), transparent);
+  transform: scaleY(var(--p, 0));
+  transform-origin: top;
+}
+
+/* ── Magnetic cursor ──────────────────────────────────────────────────────── */
+.cursor-dot, .cursor-ring {
+  position: fixed; top: 0; left: 0; z-index: 9999;
+  pointer-events: none; border-radius: 50%;
+  transform: translate3d(-100px, -100px, 0);
+}
+.cursor-dot { width: 5px; height: 5px; background: var(--solar); }
+.cursor-ring {
+  width: 34px; height: 34px;
+  border: 1px solid rgba(255, 184, 77, 0.5);
+  transition: width 0.25s var(--ease), height 0.25s var(--ease),
+              border-color 0.25s, opacity 0.25s;
+  opacity: 0.85;
+}
+.cursor-ring.is-active {
+  width: 54px; height: 54px;
+  border-color: var(--solar);
+  background: rgba(255, 184, 77, 0.06);
+}
+.cursor-ring.is-down { width: 26px; height: 26px; }
+.has-custom-cursor, .has-custom-cursor a, .has-custom-cursor button { cursor: none; }
+.has-custom-cursor input, .has-custom-cursor textarea, .has-custom-cursor select { cursor: auto; }
+
+/* Reduced motion: no transforms, no split reveals, no cursor. */
+.motion-reduced .split-word,
+.motion-reduced [data-pin] > * { animation: none; transform: none; opacity: 1; }
+.motion-reduced .cursor-dot,
+.motion-reduced .cursor-ring { display: none; }
+
+/* ══════════════════════════════════════════════════════════════════════════════
+   Atlas instruments
+   ══════════════════════════════════════════════════════════════════════════════ */
+
+.inspector-instruments {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.instrument {
+  margin: 0; padding: 12px 14px;
+  border: 1px solid var(--line); border-radius: var(--radius-sm);
+  background: rgba(255, 255, 255, 0.02);
+  display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: center;
+}
+.instrument:first-child:nth-last-child(odd) { grid-column: span 2; }
+.instrument figcaption { display: grid; gap: 3px; min-width: 0; }
+.instrument-title {
+  font-family: var(--mono); font-size: 8px; letter-spacing: 0.16em;
+  color: var(--dim); text-transform: uppercase;
+}
+.instrument-value {
+  font-size: 12.5px; color: var(--paper); letter-spacing: -0.01em;
+  overflow: hidden; text-overflow: ellipsis;
+}
+.instrument-visual { display: grid; place-items: center; }
+.instrument-note { font-size: 11px; color: var(--muted); line-height: 1.5; grid-column: 1 / -1; }
+
+/* Day dial + year ring */
+.dial, .ring { width: 58px; height: 58px; overflow: visible; }
+.dial-track { fill: none; stroke: var(--line-2); stroke-width: 2; }
+.dial-day { fill: none; stroke: rgba(255, 184, 77, 0.35); stroke-width: 6; }
+.dial-hand { stroke: var(--solar); stroke-width: 2; stroke-linecap: round; }
+.dial-pin { fill: var(--solar); }
+.dial-caption {
+  font-family: var(--mono); font-size: 6.5px; letter-spacing: 0.04em;
+  fill: var(--dim); text-anchor: middle; text-transform: uppercase;
+}
+.ring-track { fill: none; stroke: var(--line-2); stroke-width: 4; }
+.ring-fill { fill: none; stroke: var(--plasma); stroke-width: 4; stroke-linecap: round; }
+.ring-value { font-family: var(--mono); font-size: 11px; fill: var(--paper); text-anchor: middle; }
+.ring-label { font-family: var(--mono); font-size: 6px; letter-spacing: 0.1em; fill: var(--dim); text-anchor: middle; text-transform: uppercase; }
+
+/* Temperature gauge */
+.instrument-gauge { grid-column: span 2; grid-template-columns: 1fr; }
+.gauge { display: grid; gap: 5px; width: 100%; }
+.gauge-track {
+  position: relative; height: 4px; border-radius: 2px;
+  background: linear-gradient(90deg, #2b6fd4 0%, #1b2430 38%, #1b2430 62%, #ff5e1f 100%);
+}
+.gauge-fill { position: absolute; inset: 0 auto 0 0; background: rgba(255, 255, 255, 0.12); border-radius: 2px; }
+.gauge-mark {
+  position: absolute; top: 50%; width: 2px; height: 12px;
+  background: var(--paper); border-radius: 1px;
+  transform: translate(-1px, -50%);
+  box-shadow: 0 0 8px rgba(255, 255, 255, 0.5);
+}
+.gauge-scale {
+  display: flex; justify-content: space-between;
+  font-family: var(--mono); font-size: 7.5px; color: var(--dim);
+}
+
+/* Atmosphere bars */
+.instrument-bars { grid-column: span 2; grid-template-columns: 1fr; }
+.atm-bars { display: grid; gap: 6px; width: 100%; }
+.atm-row { display: grid; grid-template-columns: 88px 1fr 40px; gap: 8px; align-items: center; }
+.atm-gas { font-size: 10.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.atm-bar { height: 5px; border-radius: 3px; background: rgba(255, 255, 255, 0.05); overflow: hidden; }
+.atm-fill { display: block; height: 100%; border-radius: 3px; }
+.tone-a { background: var(--plasma); }
+.tone-b { background: var(--solar); }
+.tone-c { background: #b8ff9a; }
+.tone-d { background: var(--muted); }
+.atm-pct { font-family: var(--mono); font-size: 9.5px; color: var(--dim); text-align: right; }
+
+@media (max-width: 640px) {
+  .inspector-instruments { grid-template-columns: 1fr; }
+  .instrument:first-child:nth-last-child(odd),
+  .instrument-gauge, .instrument-bars { grid-column: auto; }
+}
