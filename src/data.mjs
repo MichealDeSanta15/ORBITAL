@@ -688,20 +688,95 @@ export function seededRandom(seed = 42) {
  * as the globe spins.
  */
 const HOTSPOTS = {
-  mars: [
-    { name: 'Olympus Mons', lat: 18.6, lon: 226.2, note: 'The tallest volcano known — 21.9 km.' },
-    { name: 'Valles Marineris', lat: -14.0, lon: 302.0, note: 'A canyon system 4,000 km long.' },
-    { name: 'Hellas Planitia', lat: -42.4, lon: 70.5, note: 'An impact basin 2,300 km across.' },
+  sun: [
+    { name: 'Photosphere', lat: 0, lon: 0, note: 'The visible surface, 5,505 °C.' },
+    { name: 'Active region', lat: 22, lon: 140, note: 'Magnetic knots that spawn flares.' },
+  ],
+  mercury: [
+    { name: 'Caloris Basin', lat: 30.5, lon: 162.7, note: 'A 1,550 km crater, the largest on Mercury.' },
+    { name: 'Rachmaninoff', lat: 27.7, lon: 57.6, note: 'A young, bright-floored basin.' },
+  ],
+  venus: [
+    { name: 'Maxwell Montes', lat: 65.2, lon: 3.3, note: 'The highest point on Venus, 11 km up.' },
+    { name: 'Maat Mons', lat: 0.5, lon: 194.6, note: 'A volcano with possible active lava flows.' },
+  ],
+  earth: [
+    { name: 'Sahara', lat: 23, lon: 13, note: 'The largest hot desert — its dust plumes are visible from orbit.' },
+    { name: 'Amazon Basin', lat: -3, lon: 300, note: 'The largest rainforest, home to a tenth of known species.' },
   ],
   moon: [
     { name: 'Tycho', lat: -43.3, lon: 348.6, note: 'A young crater with rays 1,500 km long.' },
     { name: 'Mare Tranquillitatis', lat: 0.7, lon: 23.4, note: 'Where Apollo 11 landed, 1969.' },
+    { name: 'Shackleton', lat: -89.9, lon: 0, note: 'Permanently shadowed water ice at the south pole.' },
   ],
-  mercury: [
-    { name: 'Caloris Basin', lat: 30.5, lon: 162.7, note: 'A 1,550 km crater, the largest on Mercury.' },
+  mars: [
+    { name: 'Olympus Mons', lat: 18.6, lon: 226.2, note: 'The tallest volcano known — 21.9 km.' },
+    { name: 'Valles Marineris', lat: -14.0, lon: 302.0, note: 'A canyon system 4,000 km long.' },
+    { name: 'Jezero Crater', lat: 18.4, lon: 77.7, note: 'An ancient lakebed. Perseverance landed here in 2021.' },
+    { name: 'Hellas Planitia', lat: -42.4, lon: 70.5, note: 'An impact basin 2,300 km across.' },
   ],
-  venus: [
-    { name: 'Maxwell Montes', lat: 65.2, lon: 3.3, note: 'The highest point on Venus, 11 km up.' },
+  ceres: [
+    { name: 'Occator Crater', lat: 19.8, lon: 238.6, note: 'Bright sodium-carbonate salt deposits.' },
+  ],
+  vesta: [
+    { name: 'Rheasilvia', lat: -75, lon: 301, note: 'An impact basin 500 km across with a 22 km peak.' },
+  ],
+  jupiter: [
+    { name: 'Great Red Spot', lat: -22, lon: 0, note: 'A storm wider than Earth, watched since 1831.' },
+    { name: 'North Equatorial Belt', lat: 12, lon: 90, note: 'A fast jet stream of ammonia cloud.' },
+  ],
+  io: [
+    { name: 'Loki Patera', lat: 13, lon: 309, note: 'The most powerful volcano in the Solar System.' },
+    { name: 'Pele', lat: -18.7, lon: 255, note: 'Plumes reaching 300 km above the surface.' },
+  ],
+  europa: [
+    { name: 'Conamara Chaos', lat: 9, lon: 274, note: 'Ice rafts frozen mid-drift over a dark ocean.' },
+  ],
+  ganymede: [
+    { name: 'Galileo Regio', lat: 32, lon: 150, note: 'Ancient dark terrain, heavily cratered.' },
+  ],
+  callisto: [
+    { name: 'Valhalla', lat: 14, lon: 56, note: 'A multi-ring impact basin 3,800 km across.' },
+  ],
+  saturn: [
+    { name: 'Hexagon', lat: 78, lon: 0, note: 'A six-sided jet stream at the north pole.' },
+    { name: 'Great White Spot', lat: 35, lon: 120, note: 'A storm that erupts roughly every 30 years.' },
+  ],
+  titan: [
+    { name: 'Kraken Mare', lat: 68, lon: 310, note: 'A methane sea larger than the Caspian.' },
+    { name: 'Huygens site', lat: -10.6, lon: 167.6, note: 'Where the probe landed in January 2005.' },
+  ],
+  enceladus: [
+    { name: 'South Polar Terrain', lat: -85, lon: 0, note: 'Over 100 geysers feeding Saturn’s E ring.' },
+  ],
+  uranus: [
+    { name: 'Verona Rupes', lat: -2, lon: 120, note: 'A cliff up to 20 km high — the tallest known.' },
+  ],
+  neptune: [
+    { name: 'Great Dark Spot', lat: -22, lon: 0, note: 'A storm the size of Earth, seen by Voyager 2.' },
+  ],
+  pluto: [
+    { name: 'Sputnik Planitia', lat: 20, lon: 180, note: 'A 1,000 km glacier of nitrogen ice.' },
+    { name: 'Tombaugh Regio', lat: 15, lon: 190, note: 'The heart-shaped plain New Horizons found.' },
+  ],
+  eris: [
+    { name: 'Dysnomia', lat: 0, lon: 0, note: 'Its single moon, about 700 km across.' },
+  ],
+  sirius: [
+    { name: 'Sirius B', lat: 0, lon: 0, note: 'A white dwarf the size of Earth with half the Sun’s mass.' },
+  ],
+  haumea: [
+    { name: 'Hiʻiaka', lat: 0, lon: 0, note: 'Its larger moon, discovered in 2005.' },
+  ],
+  makemake: [
+    { name: 'MK 2', lat: 0, lon: 0, note: 'A dark moon found in 2016.' },
+  ],
+  proxima: [
+    { name: 'Proxima b', lat: 0, lon: 0, note: 'A rocky planet in the habitable zone, 4.24 ly away.' },
+    { name: 'Flare zone', lat: 25, lon: 60, note: 'X-ray flares that would strip an atmosphere.' },
+  ],
+  betelgeuse: [
+    { name: 'Great Dimming', lat: 10, lon: 45, note: 'A dust cloud that dimmed the star by 60% in 2019–20.' },
   ],
 };
 

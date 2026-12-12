@@ -183,6 +183,7 @@ function applyChapter(index) {
   state.scene = chapter.scene;
   director?.go(chapter.scene);
   document.documentElement.dataset.scene = chapter.scene;
+  writeHash();
 }
 
 function onScroll() {
@@ -345,6 +346,9 @@ function selectBody(id, { scrollTo = false } = {}) {
 
   updateWeight();
   updateNearby(id);
+  // Selecting a body means the atlas is the thing on screen, whatever the
+  // scene director last activated (it only advances on scroll).
+  writeHash('atlas');
   director?.focus(id);
   $('#weight-body').textContent = body.name;
 }
@@ -991,6 +995,7 @@ function wireAll() {
   wireSky();
   wireKeyboard();
   wireMotion();
+  wireDeepLinks();
   wireGlossary();
   paintLaunch();
 
@@ -1328,6 +1333,72 @@ function wireMotion() {
 }
 
 /* ══════════════════════════════════════════════════════════════════════════════
+   Shareable state
+   ══════════════════════════════════════════════════════════════════════════════ */
+
+/**
+ * Mirror the current view into the URL hash, and restore it on load.
+ *
+ * Format: #chapter, #atlas/<body>, #orrery/<date>, #ladder/<rung>. A hash is
+ * used rather than a query string so it stays client-side and works unchanged
+ * on static hosting.
+ *
+ * Writes are explicit rather than observer-driven: a MutationObserver on
+ * data-scene fired during boot and overwrote an incoming deep link with
+ * #origin before it could be restored.
+ */
+// Captured at module load, before any state write can overwrite it: the boot
+// sequence selects Earth, which would otherwise replace an incoming deep link
+// with #origin before it could be restored.
+const bootHash = decodeURIComponent(location.hash.slice(1));
+let hashSuppressed = Boolean(bootHash);
+let lastHash = '';
+
+function writeHash(chapter = state.scene) {
+  if (hashSuppressed) return;
+  const parts = [chapter];
+  if (chapter === 'atlas') parts.push(state.body);
+  if (chapter === 'orrery') {
+    const date = $('#orrery-date')?.value;
+    if (date) parts.push(date);
+  }
+  if (chapter === 'ladder') parts.push(String($('#ladder-slider')?.value ?? 0));
+
+  const hash = `#${parts.join('/')}`;
+  if (hash === lastHash) return;
+  lastHash = hash;
+  history.replaceState(null, '', hash);
+}
+
+function wireDeepLinks() {
+  const raw = bootHash;
+  if (!raw) return;
+
+  const [chapter, a] = raw.split('/');
+  const restore = () => {
+    hashSuppressed = true;
+    const release = () => { setTimeout(() => { hashSuppressed = false; }, 700); };
+
+    if (chapter === 'atlas' && a && bodies[a]) {
+      selectBody(a);
+      release();
+    } else if (chapter === 'orrery' && a) {
+      const input = $('#orrery-date');
+      if (input) { input.value = a; input.dispatchEvent(new Event('change')); }
+      release();
+    } else if (chapter === 'ladder' && a) {
+      const slider = $('#ladder-slider');
+      if (slider) { slider.value = a; slider.dispatchEvent(new Event('input')); }
+      release();
+    } else {
+      release();
+    }
+  };
+  // After the chapter scroll lands, so the scene is the one being restored.
+  setTimeout(restore, 800);
+}
+
+/* ══════════════════════════════════════════════════════════════════════════════
    Keyboard navigation
    ══════════════════════════════════════════════════════════════════════════════ */
 
@@ -1577,10 +1648,11 @@ globalThis.__orbital = {
 
 initReveal();
 init().then(() => {
-  // Deep-link support: index.html#atlas
-  const hash = location.hash.slice(1);
-  if (hash) {
-    const target = document.getElementById(hash);
+  // Deep-link support: index.html#atlas or #atlas/mars
+  const hash = decodeURIComponent(location.hash.slice(1));
+  const section = hash.split('/')[0];
+  if (section) {
+    const target = document.getElementById(section);
     if (target) setTimeout(() => target.scrollIntoView({ behavior: 'auto' }), 900);
   }
 });

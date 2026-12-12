@@ -273,3 +273,16 @@ test('the font filter works with Windows path separators', async () => {
   assert.equal(isFontFile('/repo/assets/fonts-old/x.woff2'), false);
   assert.equal(isFontFile('/repo/assets/textures/earth_day.jpg'), false);
 });
+
+test('closed dialogs cannot occupy layout', { skip: !built }, async () => {
+  const cssFile = (await readdir(out)).find((file) => /^main-.*\.css$/.test(file));
+  assert.ok(cssFile, 'no main stylesheet');
+  const css = await readFile(join(out, cssFile), 'utf8');
+
+  // Three panels set `display: grid`, which beat the UA stylesheet's
+  // `dialog { display: none }`. Closed dialogs then rendered in normal flow at
+  // the end of the page, adding ~2,000px of dead scroll and appearing to
+  // "stack at the bottom of the site".
+  assert.match(css, /dialog:not\(\[open\]\)\s*\{\s*display:\s*none/,
+    'closed dialogs are not hidden — they will render in the page flow');
+});

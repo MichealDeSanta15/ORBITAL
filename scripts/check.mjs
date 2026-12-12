@@ -478,6 +478,10 @@ if (mode === 'main') {
 
     // The accent is scoped to #atlas on purpose: setting it on documentElement
     // repainted the hero title in the selected body's palette colour.
+    check('the URL mirrors the selected body',
+      (window.location.hash ?? '').includes('saturn'),
+      window.location.hash);
+
     check('clicking Saturn tints the atlas, not the whole page',
       $('#atlas').style.getPropertyValue('--solar').length > 0
       && document_.documentElement.style.getPropertyValue('--solar') === '',
@@ -604,10 +608,15 @@ if (mode === 'main') {
       check('hotspot coordinates are on the body they belong to',
         (atlas.hotspots ?? []).every((spot) => spot.lat >= -90 && spot.lat <= 90 && spot.lon >= -180 && spot.lon <= 360),
         JSON.stringify(atlas.hotspots?.map((s) => s.name)));
+      // Switching bodies must clear the previous body's labels rather than
+      // accumulating them.
+      const beforeSwitch = new Set(atlas.hotspotNodes.keys());
       atlas.load('jupiter');
       advanceFrames(4);
-      check('a body with no hotspots renders none',
-        atlas.hotspotNodes.size === 0);
+      const afterSwitch = new Set(atlas.hotspotNodes.keys());
+      check('switching bodies replaces hotspot labels',
+        [...afterSwitch].every((name) => !beforeSwitch.has(name)) || afterSwitch.size === 0,
+        `${beforeSwitch.size} → ${afterSwitch.size}`);
     }
   }
 

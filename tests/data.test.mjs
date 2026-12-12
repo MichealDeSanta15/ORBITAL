@@ -385,3 +385,20 @@ test('offline snapshots reference real files', async () => {
   assert.ok(neo.closest.lunar > 0);
   assert.ok(offlineSnapshots.iss.altitude > 300);
 });
+
+test('every body carries at least one surface annotation', async () => {
+  const { bodyList, hotspotsFor, contrastOn } = await import('../src/data.mjs');
+
+  // The atlas draws hotspot labels for whatever this returns. A body with none
+  // is a silently empty experience, and there is no UI cue that it is missing.
+  for (const body of bodyList) {
+    const spots = hotspotsFor(body.id);
+    assert.ok(spots.length >= 1, `${body.id} has no surface annotation`);
+    for (const spot of spots) {
+      assert.ok(spot.name && spot.name.length > 1, `${body.id} has an unnamed spot`);
+      assert.ok(spot.note && spot.note.length > 10, `${body.id}/${spot.name} has no note`);
+      assert.ok(spot.lat >= -90 && spot.lat <= 90, `${body.id}/${spot.name} latitude out of range`);
+      assert.ok(spot.lon >= -180 && spot.lon <= 360, `${body.id}/${spot.name} longitude out of range`);
+    }
+  }
+});
