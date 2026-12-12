@@ -171,8 +171,8 @@ test('weightOn scales by surface gravity', () => {
 /* ── Content ──────────────────────────────────────────────────────────────── */
 
 test('chapters map one-to-one onto rendered sections', () => {
-  assert.equal(chapters.length, 12);
-  assert.equal(new Set(chapters.map((chapter) => chapter.scene)).size, 12, 'scenes must be unique');
+  assert.equal(chapters.length, 10);
+  assert.equal(new Set(chapters.map((chapter) => chapter.scene)).size, 10, 'scenes must be unique');
   for (const chapter of chapters) {
     for (const key of ['id', 'n', 'label', 'scene', 'title']) assert.ok(chapter[key], key);
   }

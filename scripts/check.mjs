@@ -423,7 +423,7 @@ if (mode === 'main') {
   check('app marked the document as JS-enabled',
     document_.documentElement.classList.contains('js'));
 
-  check('chapter rail was populated', $$('#rail-list button').length === 12,
+  check('chapter rail was populated', $$('#rail-list button').length === 10,
     `${$$('#rail-list button').length} buttons`);
 
   check('atlas index lists every body', $$('#atlas-groups button[data-body]').length >= 24,
@@ -841,13 +841,16 @@ if (mode === 'main') {
       starGeometries.size === 1,
       `${starGeometries.size} distinct geometries across the scenes that were built`);
 
-    // The two new chapters must actually construct, not just be declared: a
-    // scene that throws is caught and recorded rather than crashing the page,
-    // so a "built" assertion alone would not prove it works.
-    for (const name of ['core', 'interior']) {
-      check(`the ${name} scene built without failing`,
-        !(globalThis.__orbital?.director?.failed?.has?.(name)),
-        [...(globalThis.__orbital?.director?.failed ?? [])].join(', ') || 'none');
+    // The two deep dives must be driven by scroll, not by time. Assert the
+    // section is tall, the scene exposes setProgress, and progress actually
+    // reaches the scene.
+    for (const id of ['nursery', 'horizon']) {
+      const section = document_.getElementById(id);
+      check(`${id} is a scroll-driven section`, section?.hasAttribute('data-deep'));
+      check(`${id} has stacked beats`, document_.querySelectorAll(`#${id} .beat`).length >= 3,
+        `${document_.querySelectorAll(`#${id} .beat`).length} beats`);
+      const scene = globalThis.__orbital?.director?.scenes?.[section?.dataset.scene];
+      check(`${id} exposes setProgress`, typeof scene?.setProgress === 'function');
     }
 
     check('the Voyager strip shows a live distance',

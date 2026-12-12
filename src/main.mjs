@@ -178,6 +178,49 @@ const sections = () => $$('.chapter');
 let ticking = false;
 let lastChapter = -1;
 
+/**
+ * Drive the scroll-driven deep dives.
+ *
+ * Each `[data-deep]` section is several viewports tall with a sticky visual.
+ * Progress 0 is the moment its top reaches the viewport, 1 is the moment its
+ * bottom does; that value goes straight into the active scene's camera and
+ * advances the copy beats.
+ */
+const deepActive = new WeakMap();
+
+function updateDeepDives() {
+  for (const section of $$('[data-deep]')) {
+    const rect = section.getBoundingClientRect();
+    const total = Math.max(1, rect.height - innerHeight);
+    const p = Math.min(1, Math.max(0, -rect.top / total));
+
+    const track = section.querySelector('.deep-track');
+    const beats = track ? $$('.beat', track) : [];
+    const count = beats.length || 1;
+    // Beats are spaced evenly and advance at 55% of their slot so there is a
+    // brief hold after each arrives.
+    const index = Math.min(count - 1, Math.floor(p * count * 0.98));
+    if (deepActive.get(section) !== index) {
+      beats.forEach((beat, i) => {
+        beat.classList.toggle('active', i === index);
+        beat.classList.toggle('past', i < index);
+      });
+      deepActive.set(section, index);
+    }
+
+    const rail = section.querySelector('.deep-rail-fill');
+    if (rail) rail.style.transform = `scaleY(${p.toFixed(4)})`;
+    const hint = section.querySelector('.deep-hint');
+    if (hint) hint.classList.toggle('hidden', p > 0.04);
+
+    // Only the chapter in view should drive its scene.
+    const sceneName = section.dataset.scene;
+    if (sceneName === state.scene) {
+      director?.scenes?.[sceneName]?.setProgress?.(p);
+    }
+  }
+}
+
 /** Switch the site to a chapter. Shared by scrolling and keyboard navigation. */
 function applyChapter(index) {
   if (index === lastChapter) return;
@@ -205,6 +248,7 @@ function onScroll() {
       if (list[i].getBoundingClientRect().top <= marker) index = i;
     }
     applyChapter(index);
+    updateDeepDives();
     const progress = scrollProgress(scrollY, document.documentElement.scrollHeight, innerHeight);
     $('#hud-progress').style.transform = `scaleX(${progress})`;
     $('.hud-track').setAttribute('aria-valuenow', String(Math.round(progress * 100)));
@@ -1159,6 +1203,7 @@ function wireAll() {
     onScroll();
   });
   onScroll();
+  updateDeepDives();
   updateRail(0);
 
   // Motion

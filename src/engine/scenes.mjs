@@ -496,12 +496,20 @@ export class AtlasScene {
 /* ─────────────────────────────── NEBULA ──────────────────────────────────── */
 
 /**
- * A volumetric-looking nebula built from layered additive noise shells rather
- * than a ray-marched volume: cheaper, and at this viewing distance the layered
- * parallax reads as depth.
+ * The stellar nursery, as a scroll-driven descent.
+ *
+ * Rather than two chapters that cut between an exterior and an interior, this
+ * is one continuous journey: the camera starts outside a cloud of layered
+ * noise, pushes through the outer shells, and ends among the gas with the
+ * proto-stars around it. Scroll position drives the camera, so the visitor is
+ * travelling rather than watching.
  */
 export class NebulaScene {
-  constructor(stage) { this.stage = stage; }
+  constructor(stage) {
+    this.stage = stage;
+    this.progress = 0;      // 0 = outside, 1 = deep inside
+    this.smooth = 0;        // eased toward progress each frame
+  }
 
   async enter() {
     const { stage } = this;
@@ -509,12 +517,6 @@ export class NebulaScene {
     this.starfield = await stage.createStarField({ scale: 600, brightness: 0.55 });
     this.root.add(this.starfield);
 
-    // Layered additive noise shells. A ray-marched volume was attempted and
-    // abandoned: the half-res pass needed its own render target, the composite
-    // pass silently dropped the texture reference (ShaderPass clones uniforms),
-    // and once it did render the tuning was a knife-edge between invisible and
-    // blown-out white. At this viewing distance the parallax between shells
-    // reads as depth for a fraction of the cost.
     const makeCloudShader = (hue) => new THREE.ShaderMaterial({
       uniforms: {
         uTime: { value: 0 }, uHue: { value: new THREE.Color(hue) },
@@ -536,10 +538,8 @@ export class NebulaScene {
           return n;
         }
         float fbm(vec3 p){
-          // Four octaves instead of five: the fifth contributes nothing at this
-          // blur level and this pass runs over the whole viewport, four times.
           float v = 0.0, a = 0.5;
-          for(int i=0;i<3;i++){ v += a * noise(p); p *= 2.02; a *= 0.5; }
+          for(int i=0;i<4;i++){ v += a * noise(p); p *= 2.02; a *= 0.5; }
           return v;
         }
         void main(){
@@ -558,100 +558,28 @@ export class NebulaScene {
 
     this.shells = [];
     const hues = ['#7b3fb0', '#2f6fa8', '#c2598a', '#3f8fa0'];
-    // Three shells rather than four: the fourth sat directly behind the third
-    // and contributed almost nothing but a third of the fill cost.
     for (let i = 0; i < 3; i++) {
       const material = makeCloudShader(hues[i % hues.length]);
-      const mesh = new THREE.Mesh(new THREE.SphereGeometry(7.5 + i * 2.8, 64, 32), material);
+      const mesh = new THREE.Mesh(new THREE.SphereGeometry(7.5 + i * 2.8, 96, 48), material);
       mesh.rotation.set(i * 0.7, i * 1.3, i * 0.4);
       this.root.add(mesh);
       this.shells.push(mesh);
     }
 
-    // A proto-star cluster in the core.
-    this.embers = [];
-    const emberMat = new THREE.MeshBasicMaterial({ color: 0xffd9a0 });
-    for (let i = 0; i < 26; i++) {
-      const sphere = new THREE.Mesh(new THREE.SphereGeometry(0.035 + Math.random() * 0.06, 12, 12), emberMat.clone());
-      sphere.material.color.setHSL(0.09 + Math.random() * 0.07, 0.85, 0.75);
-      const r = 1.2 + Math.random() * 3.6;
-      const theta = Math.random() * Math.PI * 2, phi = Math.acos(2 * Math.random() - 1);
-      sphere.position.set(r * Math.sin(phi) * Math.cos(theta), r * Math.cos(phi) * 0.7, r * Math.sin(phi) * Math.sin(theta));
-      sphere.userData.phase = Math.random() * Math.PI * 2;
-      this.root.add(sphere);
-      this.embers.push(sphere);
-    }
-
-    stage.setSunDirection(1, 0, 0);
-    stage.camera.position.set(0, 0, 14);
-    this.introT = 0;
-  }
-
-  update(time, delta) {
-    this.introT = Math.min(1, (this.introT ?? 0) + delta * 0.9);
-    const o = easeInOut(this.introT) * 0.42;
-    for (let i = 0; i < this.shells.length; i++) {
-      this.shells[i].material.uniforms.uTime.value = time;
-      this.shells[i].material.uniforms.uOpacity.value = o * (0.9 - i * 0.12);
-      this.shells[i].rotation.y += delta * (0.008 + i * 0.004);
-    }
-    for (const ember of this.embers) {
-      const s = 0.75 + Math.sin(time * 1.4 + ember.userData.phase) * 0.3;
-      ember.scale.setScalar(s);
-    }
-    this.starfield.rotation.y = time * 0.0005;
-    this.stage.camera.position.z += (14 - this.stage.camera.position.z) * 0.02;
-  }
-
-  exit() { this.root.visible = false; }
-  dispose() { this.stage.scene.remove(this.root); }
-}
-
-/* ────────────────────────────── NEBULA CORE ──────────────────────────────── */
-
-/**
- * Inside the cloud.
- *
- * The nursery chapter looks at a nebula from outside. This one puts the camera
- * among the gas: a cylinder of volumetric noise wrapping the view, god-rays
- * from the proto-stars, and dark dust lanes crossing the frame. The shell
- * technique is reused, but at this distance the parallax between them is the
- * whole effect rather than a trick.
- */
-export class CoreScene {
-  constructor(stage) { this.stage = stage; }
-
-  async enter() {
-    const { stage } = this;
-    this.root = layer(stage.scene, 'nebula-core');
-    this.starfield = await stage.createStarField({ scale: 500, brightness: 0.9 });
-    this.root.add(this.starfield);
-
-    // Gas puffs rather than an enclosing cylinder.
-    //
-    // A cylinder around the camera covers every pixel, so any brightness at all
-    // summed to a flat white wash, and additive blending gives no way to carve
-    // structure back out. Discrete puffs read as "inside a cloud" through
-    // parallax between them, and the gaps between them keep the frame dark.
+    // The inner gas, revealed only once the camera is among it.
     const puffTexture = makePuffTexture();
     this.puffs = [];
     const palette = [0x7b3fb0, 0x2f6fa8, 0xc2598a, 0xff9a5c];
-    for (let i = 0; i < 46; i++) {
+    for (let i = 0; i < 40; i++) {
       const material = new THREE.SpriteMaterial({
-        map: puffTexture,
-        color: palette[i % palette.length],
-        transparent: true, opacity: 0, depthWrite: false,
-        blending: THREE.AdditiveBlending,
+        map: puffTexture, color: palette[i % palette.length],
+        transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending,
       });
       const puff = new THREE.Sprite(material);
       const angle = Math.random() * Math.PI * 2;
-      const radius = 2 + Math.random() * 12;
-      puff.position.set(
-        Math.cos(angle) * radius,
-        (Math.random() - 0.5) * 12,
-        -Math.random() * 40 + 4,
-      );
-      const scale = 3 + Math.random() * 9;
+      const radius = 2 + Math.random() * 11;
+      puff.position.set(Math.cos(angle) * radius, (Math.random() - 0.5) * 10, (Math.random() - 0.5) * 22);
+      const scale = 3 + Math.random() * 8;
       puff.scale.set(scale, scale * (0.7 + Math.random() * 0.5), 1);
       puff.userData.baseOpacity = 0.05 + Math.random() * 0.1;
       puff.userData.phase = Math.random() * Math.PI * 2;
@@ -659,45 +587,93 @@ export class CoreScene {
       this.puffs.push(puff);
     }
 
-    // A hot core, bright enough to bloom.
-    this.core = new THREE.Mesh(
-      new THREE.SphereGeometry(0.75, 32, 32),
-      new THREE.MeshBasicMaterial({ color: 0xfff0d0 }),
+    // The star that the collapse produces: off until the last beat.
+    this.ignition = new THREE.Mesh(
+      new THREE.SphereGeometry(1, 32, 32),
+      new THREE.MeshBasicMaterial({ color: 0xfff3d6, transparent: true, opacity: 0 }),
     );
-    this.core.position.set(0, 0, -14);
-    this.root.add(this.core);
+    this.ignition.scale.setScalar(0.001);
+    this.root.add(this.ignition);
 
-    stage.setSunDirection(1, 0.3, 0);
-    stage.camera.position.set(0, 0, 3.2);
-    stage.gradePass.uniforms.uVignette.value = 1.25;
-    this.introT = 0;
+    // Proto-stars, which only matter at the end of the descent.
+    this.embers = [];
+    for (let i = 0; i < 26; i++) {
+      const sphere = new THREE.Mesh(
+        new THREE.SphereGeometry(0.035 + Math.random() * 0.06, 12, 12),
+        new THREE.MeshBasicMaterial({ color: 0xffd9a0 }),
+      );
+      sphere.material.color.setHSL(0.09 + Math.random() * 0.07, 0.85, 0.75);
+      const r = 1.2 + Math.random() * 3.6;
+      const theta = Math.random() * Math.PI * 2;
+      const phi = Math.acos(2 * Math.random() - 1);
+      sphere.position.set(r * Math.sin(phi) * Math.cos(theta), r * Math.cos(phi) * 0.7, r * Math.sin(phi) * Math.sin(theta));
+      sphere.userData.phase = Math.random() * Math.PI * 2;
+      this.root.add(sphere);
+      this.embers.push(sphere);
+    }
+
+    stage.setSunDirection(1, 0, 0);
+    this.entryZ = 34;
+    stage.camera.position.set(0, 0, this.entryZ);
   }
 
-  update(time, delta) {
-    this.introT = Math.min(1, (this.introT ?? 0) + delta * 0.7);
-    const o = easeInOut(this.introT);
+  /** Scroll position, 0 outside … 1 deep inside. */
+  setProgress(value) { this.progress = Math.max(0, Math.min(1, value)); }
 
-    for (const puff of this.puffs ?? []) {
-      puff.material.opacity = o * puff.userData.baseOpacity
+  update(time, delta) {
+    const { stage } = this;
+    // Critically damped enough to feel smooth without lagging behind the scroll.
+    this.smooth += (this.progress - this.smooth) * Math.min(1, delta * 4.5);
+    const p = this.smooth;
+
+    // Camera descends from 34 units out to 1.5 units from the core. The easing
+    // is non-linear so most of the approach happens early and the last stretch
+    // — actually entering the gas — takes the back half of the scroll.
+    const eased = p * p * (3 - 2 * p);
+    stage.camera.position.z = this.entryZ - eased * (this.entryZ - 1.5);
+    stage.camera.position.x = Math.sin(time * 0.12) * (1 - p) * 1.6;
+    stage.camera.position.y = Math.sin(time * 0.17) * (1 - p) * 1.1;
+    // Without an explicit lookAt the camera keeps whatever orientation the
+    // previous chapter left it in — the final beat rendered an empty frame
+    // because it was pointing away from the cloud.
+    stage.camera.lookAt(0, 0, 0);
+
+    // Shells fade out as the camera passes through them.
+    for (let i = 0; i < this.shells.length; i++) {
+      const shell = this.shells[i];
+      // Fade each shell out well before the camera reaches it: a 64-segment
+      // sphere seen from a unit away shows its triangles as flat facets.
+      const fade = 1 - Math.max(0, p - i * 0.1) / 0.2;
+      shell.material.uniforms.uOpacity.value = Math.max(0, Math.min(1, fade)) * 0.42;
+      shell.material.uniforms.uTime.value = time;
+      shell.rotation.y += delta * (0.008 + i * 0.004);
+      shell.visible = shell.material.uniforms.uOpacity.value > 0.01;
+    }
+
+    // Inner gas fades in through the second half.
+    const inner = Math.max(0, (p - 0.45) / 0.55);
+    for (const puff of this.puffs) {
+      puff.material.opacity = inner * puff.userData.baseOpacity * (1 + p * 1.6)
         * (0.7 + 0.3 * Math.sin(time * 0.5 + puff.userData.phase));
     }
 
-    // Drift through the cloud: slow forward motion plus a gentle roll, which is
-    // what sells "inside" rather than "beside".
-    const stage = this.stage;
-    stage.camera.position.z -= delta * 0.7;
-    stage.camera.rotation.z = Math.sin(time * 0.06) * 0.1;
-    stage.camera.position.y = Math.sin(time * 0.11) * 0.3;
-    if (stage.camera.position.z < -30) stage.camera.position.z = 18;
+    // Embers ignite at the very end, and the new star turns on with them.
+    const ignite = Math.max(0, (p - 0.78) / 0.22);
+    this.ignition.material.opacity = ignite;
+    this.ignition.scale.setScalar(0.001 + ignite * ignite * 2.6);
+    for (const ember of this.embers) {
+      const twinkle = 0.6 + 0.4 * Math.sin(time * 1.7 + ember.userData.phase);
+      ember.scale.setScalar(Math.max(0.001, ignite * twinkle));
+    }
 
-    this.core.material.color.setRGB(1, 0.9 + Math.sin(time * 1.4) * 0.05, 0.78);
-    this.core.scale.setScalar(1 + Math.sin(time * 1.4) * 0.06);
-    this.starfield.rotation.y = time * 0.0011;
+    this.starfield.rotation.y = time * 0.0006;
+    // Pull the vignette in as we descend, closing the frame around the core.
+    stage.gradePass.uniforms.uVignette.value = 0.85 + p * 0.55;
   }
 
   exit() {
     this.root.visible = false;
-    this.stage.camera.rotation.z = 0;
+    this.stage.gradePass.uniforms.uVignette.value = 0.85;
   }
 
   dispose() { this.stage.scene.remove(this.root); }
@@ -706,11 +682,26 @@ export class CoreScene {
 /* ─────────────────────────────── HORIZON ─────────────────────────────────── */
 
 /**
- * The black hole. A pure-black sphere occludes a starfield; a screen-space pass
- * bends the rendered image around it and draws the Doppler-shifted disk.
+ * The black hole, as a scroll-driven fall.
+ *
+ * Four stages on one continuous timeline, because cutting between "outside" and
+ * "inside" breaks the one thing this section is for: the feeling of travelling
+ * past the point of no return.
+ *
+ *   0.00–0.30  approach — the hole grows from a point
+ *   0.30–0.60  the ring resolves; lensing increases
+ *   0.60–0.80  crossing — the shadow swells and swallows the frame
+ *   0.80–1.00  inside — the tunnel is revealed
+ *
+ * The exterior and interior geometry live in two groups; the cross-fade happens
+ * across 0.62–0.86, which is where the shadow fills the screen.
  */
 export class HorizonScene {
-  constructor(stage) { this.stage = stage; }
+  constructor(stage) {
+    this.stage = stage;
+    this.progress = 0;
+    this.smooth = 0;
+  }
 
   async enter() {
     const { stage } = this;
@@ -718,130 +709,131 @@ export class HorizonScene {
     this.starfield = await stage.createStarField({ scale: 700, brightness: 1.25 });
     this.root.add(this.starfield);
 
-    const shadow = new THREE.Mesh(
+    // ── exterior ──
+    this.exterior = layer(this.root, 'exterior');
+
+    this.shadow = new THREE.Mesh(
       new THREE.SphereGeometry(1, 64, 32),
-      new THREE.MeshBasicMaterial({ color: 0x000000 }),
+      new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true }),
     );
-    shadow.position.set(3.1, 0, 0);
-    this.root.add(shadow);
-    this.shadow = shadow;
+    this.shadow.position.set(1.6, 0, 0);
+    this.exterior.add(this.shadow);
 
-    // An accretion glow that sits behind the lensing pass, so the pass bends it.
-    const glow = new THREE.Mesh(
-      new THREE.TorusGeometry(1.9, 0.55, 24, 160),
-      new THREE.MeshBasicMaterial({ color: 0xff8a4c, transparent: true, opacity: 0.1, blending: THREE.AdditiveBlending, depthWrite: false }),
+    // The accretion disk: a textured ring with a temperature gradient and
+    // Doppler beaming, so one side is measurably brighter than the other.
+    this.disk = new THREE.Mesh(
+      new THREE.RingGeometry(1.35, 4.6, 220, 24),
+      new THREE.ShaderMaterial({
+        uniforms: {
+          uTime: { value: 0 },
+          uOpacity: { value: 1 },
+          uInner: { value: 1.35 },
+          uOuter: { value: 4.6 },
+        },
+        vertexShader: /* glsl */`
+          varying vec2 vUv;
+          varying vec3 vPos;
+          void main() {
+            vUv = uv; vPos = position;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          }`,
+        fragmentShader: /* glsl */`
+          varying vec2 vUv;
+          varying vec3 vPos;
+          uniform float uTime; uniform float uOpacity; uniform float uInner; uniform float uOuter;
+
+          float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+          float noise(vec2 p){
+            vec2 i = floor(p), f = fract(p);
+            f = f * f * (3.0 - 2.0 * f);
+            return mix(mix(hash(i), hash(i + vec2(1,0)), f.x),
+                       mix(hash(i + vec2(0,1)), hash(i + vec2(1,1)), f.x), f.y);
+          }
+          float fbm(vec2 p){
+            float v = 0.0, a = 0.5;
+            for (int i = 0; i < 4; i++) { v += a * noise(p); p *= 2.1; a *= 0.5; }
+            return v;
+          }
+
+          void main() {
+            float r = length(vPos.xy);
+            float t = clamp((r - uInner) / (uOuter - uInner), 0.0, 1.0);
+            float angle = atan(vPos.y, vPos.x);
+
+            // Turbulence: streaked along the orbit, not isotropic.
+            vec2 q = vec2(angle * 2.4, t * 5.0);
+            float turb = fbm(q * 2.4 + vec2(uTime * 0.06, 0.0));
+            float band = 0.55 + 0.45 * turb;
+
+            // Temperature falls with radius: white-hot to deep orange.
+            vec3 hot  = vec3(1.0, 0.94, 0.82);
+            vec3 warm = vec3(1.0, 0.55, 0.18);
+            vec3 cool = vec3(0.55, 0.16, 0.05);
+            vec3 col = mix(hot, warm, smoothstep(0.0, 0.45, t));
+            col = mix(col, cool, smoothstep(0.45, 1.0, t));
+
+            // Doppler beaming: the side rotating toward the viewer is brighter.
+            float beaming = 0.45 + 0.85 * clamp(-sin(angle), -1.0, 1.0);
+            col *= beaming * band;
+
+            // Soft inner and outer edges so the ring has no hard rim.
+            float edge = smoothstep(0.0, 0.12, t) * (1.0 - smoothstep(0.72, 1.0, t));
+            gl_FragColor = vec4(col * edge * 1.5, edge * uOpacity);
+          }`,
+        transparent: true, depthWrite: false, side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+      }),
     );
-    glow.rotation.x = Math.PI / 2.35;
-    glow.position.copy(shadow.position);
-    this.root.add(glow);
-    this.glow = glow;
+    this.disk.rotation.x = -Math.PI / 2 + 0.32;
+    this.disk.position.copy(this.shadow.position);
+    this.exterior.add(this.disk);
 
-    stage.setSunDirection(-1, 0.1, 0.2);
-    stage.camera.position.set(0, 0, 11);
-    stage.focusAt = new THREE.Vector3(3.1, 0, 0);
-    stage.enableLensing({ x: 0.34, y: 0 }, 0.14);
-    this.introT = 0;
-  }
+    // The photon ring — light that has orbited before escaping.
+    this.photonRing = new THREE.Mesh(
+      new THREE.RingGeometry(1.0, 1.09, 128),
+      new THREE.MeshBasicMaterial({
+        color: 0xfff1d6, transparent: true, opacity: 0.9,
+        blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false,
+      }),
+    );
+    this.photonRing.position.copy(this.shadow.position);
+    this.exterior.add(this.photonRing);
 
-  update(time, delta) {
-    this.introT = Math.min(1, (this.introT ?? 0) + delta * 1.1);
-    const { stage } = this;
-    const lens = stage.lensPass;
-    if (lens) {
-      // Project the shadow centre to NDC so the lens follows the camera.
-      const p = this.shadow.position.clone().project(stage.camera);
-      lens.uniforms.uCenter.value.set(p.x, p.y, 0);
-      const r = 1 / (stage.camera.position.distanceTo(this.shadow.position) * Math.tan(THREE.MathUtils.degToRad(stage.camera.fov / 2)));
-      lens.uniforms.uRadius.value = r * easeInOut(this.introT) * 1.05;
-      lens.uniforms.uAspect.value = stage.camera.aspect;
-    }
-    this.glow.rotation.z += delta * 0.35;
-    this.glow.material.opacity = 0.07 + 0.035 * Math.sin(time * 1.2);
-    this.shadow.rotation.y += delta * 0.1;
-    this.starfield.rotation.y = time * 0.0009;
-  }
+    // ── interior ──
+    this.interior = layer(this.root, 'interior');
+    this.interior.visible = false;
 
-  exit() { this.root.visible = false; this.stage.disableLensing(); }
-  dispose() { this.stage.disableLensing(); this.stage.scene.remove(this.root); }
-}
-
-/* ────────────────────────────── BLACK HOLE INTERIOR ──────────────────────── */
-
-/**
- * Past the event horizon.
- *
- * Physically this is where the model stops: there is no "view" from inside a
- * black hole that can reach us, because nothing escapes. What is rendered here
- * is the well-known *infalling* picture — the sky compressed into a shrinking
- * disc overhead while light from the rest of the universe is blueshifted into a
- * ring. It is labelled as an illustration in the copy, not as an observation.
- *
- * The effect: a tunnel of stretched star trails converging on a point, with a
- * bright ring at the far end and the frame pulling inward.
- */
-export class InteriorScene {
-  constructor(stage) { this.stage = stage; }
-
-  async enter() {
-    const { stage } = this;
-    this.root = layer(stage.scene, 'interior');
-
-    // The tunnel: an open cylinder seen from inside, shaded with radial streaks
-    // that flow toward the far end.
-    const tunnelMaterial = new THREE.ShaderMaterial({
-      uniforms: {
-        uTime: { value: 0 },
-        uOpacity: { value: 0 },
-        uSpeed: { value: 1 },
-      },
-      vertexShader: /* glsl */`
-        varying vec2 vUv;
-        varying vec3 vPos;
-        void main() {
-          vUv = uv; vPos = position;
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-        }`,
-      fragmentShader: /* glsl */`
-        varying vec2 vUv;
-        varying vec3 vPos;
-        uniform float uTime; uniform float uOpacity; uniform float uSpeed;
-
-        float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-
-        void main() {
-          // Angle around the tunnel and depth along it.
-          float angle = atan(vPos.z, vPos.x) / 6.2831853 + 0.5;
-          float depth = vUv.y;
-
-          // Streaks: thin in angle, long in depth, scrolling toward the viewer.
-          // Fine radial streaks, not wide bands: 220 divisions at this radius
-          // reads as light being dragged past, where 90 read as dashes.
-          float streak = pow(abs(sin(angle * 220.0 + hash(vec2(floor(depth * 90.0), 0.0)) * 6.28)), 30.0);
-          // A travelling highlight *on top of* a continuous line: using the
-          // band alone made every streak a disconnected dash.
-          float flow = fract(depth * 3.0 + uTime * 0.45 * uSpeed);
-          float pulse = smoothstep(0.0, 0.5, flow) * (1.0 - smoothstep(0.5, 1.0, flow));
-          float light = streak * (0.3 + 0.7 * pulse);
-
-          // Blueshift toward the far end: the centre is hotter and brighter.
-          vec3 near = vec3(1.0, 0.62, 0.28);
-          vec3 far  = vec3(0.55, 0.75, 1.0);
-          vec3 col = mix(near, far, smoothstep(0.0, 0.85, depth));
-
-          // Vignette the walls so the tunnel mouth stays the focus.
-          float edge = smoothstep(0.0, 0.3, depth);
-          gl_FragColor = vec4(col * light * 0.75, light * uOpacity * edge);
-        }`,
-      transparent: true, depthWrite: false, side: THREE.BackSide,
-      blending: THREE.AdditiveBlending,
-    });
-
-    this.tunnel = new THREE.Mesh(new THREE.CylinderGeometry(7, 2.2, 60, 96, 1, true), tunnelMaterial);
+    this.tunnel = new THREE.Mesh(
+      new THREE.CylinderGeometry(7, 2.2, 60, 96, 1, true),
+      new THREE.ShaderMaterial({
+        uniforms: { uTime: { value: 0 }, uOpacity: { value: 0 } },
+        vertexShader: /* glsl */`
+          varying vec2 vUv; varying vec3 vPos;
+          void main(){ vUv = uv; vPos = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+        fragmentShader: /* glsl */`
+          varying vec2 vUv; varying vec3 vPos;
+          uniform float uTime; uniform float uOpacity;
+          float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+          void main(){
+            float angle = atan(vPos.z, vPos.x) / 6.2831853 + 0.5;
+            float depth = vUv.y;
+            float streak = pow(abs(sin(angle * 220.0 + hash(vec2(floor(depth * 90.0), 0.0)) * 6.28)), 30.0);
+            float flow = fract(depth * 3.0 + uTime * 0.45);
+            float pulse = smoothstep(0.0, 0.5, flow) * (1.0 - smoothstep(0.5, 1.0, flow));
+            float light = streak * (0.3 + 0.7 * pulse);
+            vec3 near = vec3(1.0, 0.62, 0.28);
+            vec3 far  = vec3(0.55, 0.75, 1.0);
+            vec3 col = mix(near, far, smoothstep(0.0, 0.85, depth));
+            gl_FragColor = vec4(col * light * 0.75, light * uOpacity);
+          }`,
+        transparent: true, depthWrite: false, side: THREE.BackSide,
+        blending: THREE.AdditiveBlending,
+      }),
+    );
     this.tunnel.rotation.x = Math.PI / 2;
     this.tunnel.position.z = -26;
-    this.root.add(this.tunnel);
+    this.interior.add(this.tunnel);
 
-    // The far mouth: the last of the sky, collapsed to a bright ring.
     this.mouth = new THREE.Mesh(
       new THREE.RingGeometry(1.15, 1.55, 96),
       new THREE.MeshBasicMaterial({
@@ -850,75 +842,116 @@ export class InteriorScene {
       }),
     );
     this.mouth.position.z = -33;
-    this.root.add(this.mouth);
+    this.interior.add(this.mouth);
 
-    // A dim singularity at the vanishing point.
-    this.singularity = new THREE.Mesh(
-      new THREE.SphereGeometry(0.9, 32, 32),
-      new THREE.MeshBasicMaterial({ color: 0x000000 }),
+    this.motes = new THREE.Points(
+      (() => {
+        const geometry = new THREE.BufferGeometry();
+        const count = 420;
+        const positions = new Float32Array(count * 3);
+        for (let i = 0; i < count; i++) {
+          const angle = Math.random() * Math.PI * 2;
+          const radius = 1.2 + Math.random() * 5.5;
+          positions[i * 3] = Math.cos(angle) * radius;
+          positions[i * 3 + 1] = Math.sin(angle) * radius;
+          positions[i * 3 + 2] = -Math.random() * 60;
+        }
+        geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+        return geometry;
+      })(),
+      new THREE.PointsMaterial({
+        color: 0xcfe4ff, size: 0.03, transparent: true, opacity: 0,
+        blending: THREE.AdditiveBlending, depthWrite: false,
+      }),
     );
-    this.singularity.position.z = -34.5;
-    this.root.add(this.singularity);
+    this.interior.add(this.motes);
 
-    // Free-falling motes, stretched into radial lines by speed.
-    const moteGeometry = new THREE.BufferGeometry();
-    const count = 420;
-    const positions = new Float32Array(count * 3);
-    for (let i = 0; i < count; i++) {
-      const angle = Math.random() * Math.PI * 2;
-      const radius = 1.2 + Math.random() * 5.5;
-      positions[i * 3] = Math.cos(angle) * radius;
-      positions[i * 3 + 1] = Math.sin(angle) * radius;
-      positions[i * 3 + 2] = -Math.random() * 60;
-    }
-    moteGeometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    this.motes = new THREE.Points(moteGeometry, new THREE.PointsMaterial({
-      color: 0xcfe4ff, size: 0.03, transparent: true, opacity: 0,
-      blending: THREE.AdditiveBlending, depthWrite: false,
-    }));
-    this.root.add(this.motes);
-
-    stage.setSunDirection(0, 0, -1);
-    stage.camera.position.set(0, 0, 4);
-    stage.gradePass.uniforms.uVignette.value = 1.45;
+    stage.setSunDirection(-1, 0.1, 0.2);
+    this.entryZ = 26;
+    stage.camera.position.set(0, 0, this.entryZ);
+    stage.focusAt = new THREE.Vector3(1.6, 0, 0);
+    stage.enableLensing({ x: 0.16, y: 0 }, 0.02);
     this.introT = 0;
   }
 
+  setProgress(value) { this.progress = Math.max(0, Math.min(1, value)); }
+
   update(time, delta) {
-    this.introT = Math.min(1, (this.introT ?? 0) + delta * 0.6);
-    const o = easeInOut(this.introT);
+    const { stage } = this;
+    this.smooth += (this.progress - this.smooth) * Math.min(1, delta * 4.5);
+    const p = this.smooth;
+    const intoInteriorCache = Math.max(0, Math.min(1, (p - 0.62) / 0.24));
 
-    this.tunnel.material.uniforms.uTime.value = time;
-    this.tunnel.material.uniforms.uOpacity.value = o * 0.7;
-    this.mouth.material.opacity = o * (0.55 + 0.25 * Math.sin(time * 2.1));
-    this.mouth.scale.setScalar(1 + Math.sin(time * 2.1) * 0.03);
-    this.motes.material.opacity = o * 0.5;
+    // Approach: 26 units out → 3.2, easing so the last third slows into the ring.
+    const approach = p < 0.62 ? p / 0.62 : 1;
+    const eased = approach * approach * (3 - 2 * approach);
+    const crossing = Math.max(0, (p - 0.62) / 0.38);
+    stage.camera.position.z = (this.entryZ - eased * (this.entryZ - 6.2)) - crossing * 3.0;
+    stage.camera.position.x = Math.sin(time * 0.1) * (1 - p) * 0.8;
+    stage.camera.position.y = Math.sin(time * 0.14) * (1 - p) * 0.5;
+    // Aim explicitly: outside at the shadow, inside straight down the tunnel.
+    if (intoInteriorCache < 0.5) stage.camera.lookAt(this.shadow.position);
+    else stage.camera.lookAt(0, 0, -26);
 
-    // Pull the camera in, then release back out, so the section loops without a
-    // jump rather than ending at the singularity.
-    const cycle = (time * 0.06) % 1;
-    this.stage.camera.position.z = 4 - Math.sin(cycle * Math.PI) * 2.4;
+    // Cross-fade by scaling each material's *base* opacity. The first version
+    // multiplied the live value by (1 - intoInterior) every frame, so scrolling
+    // back up found the exterior already faded to nothing.
+    const exteriorFade = 1 - intoInteriorCache;
+    this.disk.material.uniforms.uTime.value = time;
+    this.disk.material.uniforms.uOpacity.value = (0.55 + 0.45 * Math.min(1, approach * 1.4)) * exteriorFade;
+    this.disk.rotation.z += delta * 0.12;
+    this.shadow.rotation.y += delta * 0.08;
+    this.shadow.material.opacity = exteriorFade;
+    this.photonRing.lookAt(stage.camera.position);
+    this.photonRing.material.opacity = (0.5 + 0.5 * approach) * exteriorFade;
 
-    // Stretch the motes toward the vanishing point as they approach.
-    const positions = this.motes.geometry.attributes.position;
-    for (let i = 0; i < positions.count; i++) {
-      let z = positions.getZ(i) + delta * 14;
-      if (z > 4) z = -60;
-      positions.setZ(i, z);
+    // Lensing radius grows with the approach and is handed to the interior
+    // before the cross-fade, so the warp never snaps.
+    const lens = stage.lensPass;
+    if (lens) {
+      const projected = this.shadow.position.clone().project(stage.camera);
+      lens.uniforms.uCenter.value.set(projected.x, projected.y, 0);
+      const base = 1 / (stage.camera.position.distanceTo(this.shadow.position)
+        * Math.tan(THREE.MathUtils.degToRad(stage.camera.fov / 2)));
+      lens.uniforms.uRadius.value = base * (0.35 + eased * 0.75);
+      lens.uniforms.uAspect.value = stage.camera.aspect;
+      lens.uniforms.uStrength.value = 1.2 + approach * 0.9;
     }
-    positions.needsUpdate = true;
-    this.motes.rotation.z += delta * 0.12;
+
+    // Cross-fade to the interior as the shadow fills the frame.
+    const intoInterior = intoInteriorCache;
+    this.exterior.visible = intoInterior < 0.999;
+    this.interior.visible = intoInterior > 0.001;
+    this.tunnel.material.uniforms.uTime.value = time;
+    this.tunnel.material.uniforms.uOpacity.value = intoInterior * 0.7;
+    this.mouth.material.opacity = intoInterior * (0.55 + 0.25 * Math.sin(time * 2.1));
+    this.motes.material.opacity = intoInterior * 0.5;
+
+    if (this.interior.visible) {
+      const positions = this.motes.geometry.attributes.position;
+      for (let i = 0; i < positions.count; i++) {
+        let z = positions.getZ(i) + delta * 14 * (0.4 + crossing);
+        if (z > 4) z = -60;
+        positions.setZ(i, z);
+      }
+      positions.needsUpdate = true;
+      this.motes.rotation.z += delta * 0.12;
+    }
+
+    this.starfield.rotation.y = time * 0.0009;
+    stage.gradePass.uniforms.uVignette.value = 0.9 + p * 0.55;
   }
 
   exit() {
     this.root.visible = false;
-    // Leave the vignette as the shared default for the next scene.
+    this.stage.disableLensing();
     this.stage.gradePass.uniforms.uVignette.value = 0.85;
-    this.stage.camera.position.set(0, 0, 8);
-    this.stage.camera.rotation.z = 0;
   }
 
-  dispose() { this.stage.scene.remove(this.root); }
+  dispose() {
+    this.stage.disableLensing();
+    this.stage.scene.remove(this.root);
+  }
 }
 
 /* ─────────────────────────────── GALAXIES ────────────────────────────────── */
@@ -1563,9 +1596,7 @@ const SCENE_CLASSES = {
   atlas: AtlasScene,
   orrery: OrreryScene,
   nebula: NebulaScene,
-  core: CoreScene,
   horizon: HorizonScene,
-  interior: InteriorScene,
   galaxies: GalaxyScene,
   ladder: LadderScene,
   missions: MissionsScene,

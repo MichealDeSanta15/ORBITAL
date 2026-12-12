@@ -18,7 +18,7 @@ test('story page boots, then the atlas and inspector respond', async ({ page }) 
 
   await page.goto('/');
   await expect(page.locator('#boot')).toHaveClass(/done/, { timeout: 30000 });
-  await expect(page.locator('#rail-list button')).toHaveCount(12);
+  await expect(page.locator('#rail-list button')).toHaveCount(10);
 
   // Atlas: every body is listed and Saturn drives the inspector.
   await page.locator('#atlas').scrollIntoViewIfNeeded();
