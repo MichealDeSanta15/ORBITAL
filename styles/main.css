@@ -47,6 +47,9 @@
      These solids are opaque enough to hold text contrast without it. */
   --panel-over: rgba(9, 13, 21, 0.88);
   --panel-over-strong: rgba(7, 10, 16, 0.94);
+  /* For panels that sit directly over animated scene labels, where even 12%
+     transparency lets bright text ghost through the UI. */
+  --panel-opaque: rgba(9, 13, 21, 0.985);
   --panel-solid: #0b0f17;
 
   /* Text */
@@ -615,7 +618,7 @@ input[type='range']::-moz-range-thumb { width: 12px; height: 12px; border: 0; bo
 
 .orrery-controls {
   display: flex; flex-wrap: wrap; gap: 18px 26px; align-items: end;
-  background: var(--panel-over); border: 1px solid var(--line); border-radius: var(--radius);
+  background: var(--panel-opaque); border: 1px solid var(--line); border-radius: var(--radius);
   padding: 16px 20px;
 }
 .control-group { display: grid; gap: 7px; }
@@ -640,7 +643,7 @@ input[type='range']::-moz-range-thumb { width: 12px; height: 12px; border: 0; bo
 .chip-toggle input:focus-visible + span { outline: 2px solid var(--solar); outline-offset: 2px; }
 
 .orrery-readout {
-  background: var(--panel-over); border: 1px solid var(--line); border-radius: var(--radius);
+  background: var(--panel-opaque); border: 1px solid var(--line); border-radius: var(--radius);
   padding: 18px 20px; display: grid; gap: 12px;
 }
 .orrery-readout h3 { font-size: 24px; letter-spacing: -0.03em; }
