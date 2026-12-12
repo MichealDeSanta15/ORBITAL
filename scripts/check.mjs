@@ -670,6 +670,9 @@ if (mode === 'main') {
 
     // Set a location and confirm planets are positioned for it.
     skyScene?.setObserver(51.5, -0.12);
+    check('sky view draws constellation figures',
+      (skyScene?.constellationLines?.geometry?.attributes?.position?.count ?? 0) >= 30,
+      `${skyScene?.constellationLines?.geometry?.attributes?.position?.count} endpoints`);
     check('sky view places planets for an observer',
       Array.isArray(skyScene?.planets),
       `${skyScene?.planets?.length} planets`);

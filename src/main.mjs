@@ -21,7 +21,7 @@ import {
   initCounters, initTilt, initSceneVeil, fillMarquee,
 } from './services/motion.mjs';
 import { factWidgets } from './services/instruments.mjs';
-import { glossary, launches, nextLaunch, untilLaunch, offlineSnapshots } from './data/space.mjs';
+import { glossary, launches, nextLaunch, untilLaunch, offlineSnapshots, missionTimeline, missionsOn } from './data/space.mjs';
 import { ladderVisual } from './services/ladder-art.mjs';
 
 const $ = (selector, root = document) => root.querySelector(selector);
@@ -527,9 +527,74 @@ function wireOrrery() {
   updateOrreryReadout();
 }
 
+/**
+ * The mission strip under the orrery.
+ *
+ * Each mission is a bar spanning its operational window, positioned on a
+ * 1957–2035 axis. A cursor tracks the orrery date, so scrubbing the orrery
+ * shows which spacecraft were flying at that moment. Clicking a mission jumps
+ * the orrery to its launch.
+ */
+function buildMissionTimeline() {
+  const track = $('#timeline-track');
+  if (!track) return;
+
+  const START = 1957;
+  const END = 2035;
+  const span = END - START;
+  const pct = (year) => ((year - START) / span) * 100;
+
+  track.innerHTML = missionTimeline.map((mission, i) => {
+    const left = pct(mission.from);
+    const width = Math.max(0.5, pct(mission.to) - left);
+    return `<button class="timeline-bar" data-index="${i}"
+      style="left:${left.toFixed(2)}%;width:${width.toFixed(2)}%"
+      title="${mission.name} · ${Math.floor(mission.from)}"
+      aria-label="${mission.name}, from ${Math.floor(mission.from)}"></button>`;
+  }).join('') + '<span class="timeline-cursor" id="timeline-cursor"></span>';
+
+  // Decade ticks.
+  for (let year = 1960; year <= 2030; year += 10) {
+    const tick = document.createElement('span');
+    tick.className = 'timeline-tick';
+    tick.style.left = `${pct(year)}%`;
+    tick.dataset.year = year;
+    track.append(tick);
+  }
+
+  track.addEventListener('click', (event) => {
+    const bar = event.target.closest('.timeline-bar');
+    if (!bar) return;
+    const mission = missionTimeline[Number(bar.dataset.index)];
+    const date = new Date(Date.UTC(Math.floor(mission.from), 5, 15));
+    const input = $('#orrery-date');
+    input.value = date.toISOString().slice(0, 10);
+    input.dispatchEvent(new Event('change'));
+  });
+}
+
+/** Move the cursor and report which missions are flying on the orrery date. */
+function updateMissionTimeline(date = new Date()) {
+  const cursor = $('#timeline-cursor');
+  const caption = $('#timeline-caption');
+  const START = 1957, END = 2035;
+  const year = date.getFullYear() + (date.getMonth() + date.getDate() / 30.44) / 12;
+  if (cursor) {
+    cursor.style.left = `${(((year - START) / (END - START)) * 100).toFixed(2)}%`;
+    cursor.hidden = year < START || year > END;
+  }
+  if (caption) {
+    const active = missionsOn(date);
+    caption.textContent = active.length
+      ? `${active.length} mission${active.length === 1 ? '' : 's'} active in ${date.getFullYear()}: ${active.map((m) => m.name).join(', ')}`
+      : `No missions in this atlas were operating in ${date.getFullYear()}.`;
+  }
+}
+
 function updateOrreryReadout() {
   const scene = director?.scenes.orrery;
   if (scene) attachOrreryReadout(scene);
+  updateMissionTimeline(scene?.date ?? new Date());
 }
 
 /**
@@ -984,6 +1049,8 @@ function wireAll() {
   buildMissions();
   paintVoyager();
   buildTimeline();
+  buildMissionTimeline();
+  updateMissionTimeline(new Date());
   buildQuiz();
   wireOrrery();
   wireLadder();

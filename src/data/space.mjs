@@ -70,6 +70,38 @@ export function untilLaunch(when, from = new Date()) {
   return `${hours} h`;
 }
 
+/* ── mission timeline ─────────────────────────────────────────────────────── */
+
+/**
+ * Missions with a start and (where applicable) an end date, for the orrery
+ * timeline strip. Dates are the operational window, not the launch alone —
+ * Cassini is "in the Saturn system 2004–2017".
+ */
+export const missionTimeline = [
+  { name: 'Sputnik 1', from: 1957.76, to: 1958.01, body: 'earth' },
+  { name: 'Apollo 11', from: 1969.55, to: 1969.6, body: 'moon' },
+  { name: 'Viking 1', from: 1976.55, to: 1982.9, body: 'mars' },
+  { name: 'Voyager 1', from: 1977.68, to: 2035, body: 'jupiter' },
+  { name: 'Voyager 2', from: 1977.62, to: 2035, body: 'neptune' },
+  { name: 'Hubble', from: 1990.32, to: 2035, body: 'earth' },
+  { name: 'Galileo', from: 1995.94, to: 2003.72, body: 'jupiter' },
+  { name: 'Cassini', from: 2004.24, to: 2017.7, body: 'saturn' },
+  { name: 'New Horizons', from: 2006.02, to: 2035, body: 'pluto' },
+  { name: 'Dawn', from: 2011.55, to: 2018.83, body: 'ceres' },
+  { name: 'Curiosity', from: 2012.6, to: 2035, body: 'mars' },
+  { name: 'Juno', from: 2016.53, to: 2035, body: 'jupiter' },
+  { name: 'Perseverance', from: 2021.14, to: 2035, body: 'mars' },
+  { name: 'Webb', from: 2021.99, to: 2035, body: 'earth' },
+  { name: 'Artemis III', from: 2026.96, to: 2027.1, body: 'moon' },
+  { name: 'Europa Clipper', from: 2030.2, to: 2035, body: 'europa' },
+];
+
+/** Missions operating on a given date. */
+export function missionsOn(date) {
+  const year = date.getFullYear() + (date.getMonth() + date.getDate() / 30.44) / 12;
+  return missionTimeline.filter((m) => year >= m.from && year <= m.to);
+}
+
 /* ── offline snapshots ────────────────────────────────────────────────────── */
 
 /**

@@ -309,6 +309,7 @@ export class AtlasScene {
     }
     this.moons = moons;
     this.root.add(group);
+    if (this.hotspotLayer) this.hotspotLayer.style.display = '';
     this.current = { id, group, radius, tilt: (body.tilt ?? 0) * Math.PI / 180 };
     this.hotspots = hotspotsFor(id);
     this.clearHotspots();
@@ -327,6 +328,10 @@ export class AtlasScene {
    */
   paintHotspots() {
     if (!this.hotspotLayer || !this.current) return;
+    // Re-assert visibility every frame rather than only on load(): re-entering
+    // the atlas with the same body selected skips load(), so exit()'s hide
+    // would otherwise stick and the labels would never come back.
+    if (this.hotspotLayer.style.display === 'none') this.hotspotLayer.style.display = '';
     const group = this.current.group;
     // The renderer updates world matrices during composer.render(), which runs
     // *after* this callback — so without this the projection uses last frame's
@@ -419,8 +424,19 @@ export class AtlasScene {
     this.paintHotspots();
   }
 
-  exit() { this.root.visible = false; }
-  dispose() { this.stage.scene.remove(this.root); }
+  exit() {
+    this.root.visible = false;
+    // The hotspot labels live on document.body, not in the scene graph, so
+    // hiding the root does not hide them — they would float over whichever
+    // chapter comes next.
+    if (this.hotspotLayer) this.hotspotLayer.style.display = 'none';
+  }
+
+  dispose() {
+    this.hotspotLayer?.remove();
+    this.unbindDrag();
+    this.stage.scene.remove(this.root);
+  }
 }
 
 /* ─────────────────────────────── NEBULA ──────────────────────────────────── */

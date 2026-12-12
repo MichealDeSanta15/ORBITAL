@@ -17,6 +17,7 @@
 import * as THREE from 'three';
 import { bodies } from '../data.mjs';
 import { moonPhase } from './moon.mjs';
+import { constellations } from '../data/constellations.mjs';
 
 export { moonPhase };
 
@@ -151,6 +152,7 @@ export class SkyView {
     this.buildStars();
     this.buildPlanets();
     this.buildHorizon();
+    this.buildConstellations();
     this.resize();
     return this;
   }
@@ -217,6 +219,49 @@ export class SkyView {
     this.starPoints = new THREE.Points(geometry, this.starMaterial);
     this.starPoints.frustumCulled = false;
     this.scene.add(this.starPoints);
+  }
+
+  /**
+   * Constellation stick figures.
+   *
+   * One LineSegments buffer for all of them: 12 figures is ~50 segments, and
+   * rebuilding the geometry whenever the observer or time changes is cheaper
+   * than tracking them individually.
+   */
+  buildConstellations() {
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(constellations.length * 6 * 3), 3));
+    this.constellationLines = new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({
+      color: 0x4a6a8a, transparent: true, opacity: 0.35, depthWrite: false,
+    }));
+    this.constellationLines.frustumCulled = false;
+    this.scene.add(this.constellationLines);
+  }
+
+  /** Re-project the figures for the current observer and time. */
+  placeConstellations(now, lat, lon) {
+    if (!this.constellationLines) return;
+    const attribute = this.constellationLines.geometry.attributes.position;
+    let index = 0;
+    const radius = 99;
+    for (const figure of constellations) {
+      for (const [from, to] of figure.segments) {
+        for (const [raHours, decDeg] of [from, to]) {
+          const { alt, az } = equatorialToHorizontal(raHours, decDeg, lat, lon, now);
+          const altRad = alt * DEG;
+          const azRad = az * DEG;
+          attribute.setXYZ(
+            index++,
+            Math.cos(altRad) * Math.sin(azRad) * radius,
+            Math.sin(altRad) * radius,
+            -Math.cos(altRad) * Math.cos(azRad) * radius,
+          );
+        }
+      }
+    }
+    // Unused tail (geometry was sized for every segment).
+    while (index < attribute.count) attribute.setXYZ(index++, 0, 0, 0);
+    attribute.needsUpdate = true;
   }
 
   /** A horizon ring and cardinal points, so the view is orientable. */
@@ -333,6 +378,7 @@ export class SkyView {
       );
     }
     positions.needsUpdate = true;
+    this.placeConstellations(now, lat, lon);
 
     // Planets: small labelled discs.
     this.planetGroup.clear();
@@ -432,6 +478,8 @@ export class SkyView {
     this.cardinals?.remove();
     this.horizon?.geometry.dispose();
     this.horizon?.material.dispose();
+    this.constellationLines?.geometry.dispose();
+    this.constellationLines?.material.dispose();
     this.starPoints?.geometry.dispose();
     this.starMaterial?.dispose();
     this.renderer.dispose();
