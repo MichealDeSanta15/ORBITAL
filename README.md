@@ -175,6 +175,14 @@ Chrome with SwiftShader. Those tests need `npx playwright install`, and they are
 the ones CI runs — the jsdom harness is the fast local gate that catches wiring
 bugs before you leave the terminal.
 
+## Roadmap
+
+[`ROADMAP.md`](ROADMAP.md) tracks what is done, what is known to be missing
+(including an honest note on the ray-marched nebula that was attempted and
+reverted), and what comes next. Short version of the gaps: the browser test
+suite has never run against a real browser, hotspots cover 4 of 25 bodies, and
+the deployment is blocked on push credentials.
+
 ## Data & provenance
 
 Nothing here is scraped at runtime.
