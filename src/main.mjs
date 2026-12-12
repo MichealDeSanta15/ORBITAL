@@ -19,6 +19,7 @@ import { moonPhase, moonPhaseSvg } from './services/moon.mjs';
 import { initMotion, initMagneticCursor, splitForMotion } from './services/motion.mjs';
 import { factWidgets } from './services/instruments.mjs';
 import { glossary, launches, nextLaunch, untilLaunch, offlineSnapshots } from './data/space.mjs';
+import { ladderVisual } from './services/ladder-art.mjs';
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -559,6 +560,8 @@ function wireLadder() {
     $('#ladder-scale').textContent = stop.scale;
     $('#ladder-label').textContent = stop.label;
     $('#ladder-detail').textContent = stop.detail;
+    const visual = $('#ladder-visual');
+    if (visual) visual.innerHTML = ladderVisual(stop, level, cosmicLadder.length);
     $('#ladder-bar-fill').style.width = `${((level + 1) / cosmicLadder.length) * 100}%`;
     $$('#ladder-ticks button').forEach((button, i) => button.setAttribute('aria-pressed', String(i === level)));
     director?.scenes.ladder?.setLevel(level);

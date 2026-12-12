@@ -513,6 +513,10 @@ if (mode === 'main') {
     check('the ladder card follows the slider',
       $('#ladder-label').textContent !== before && $('#ladder-label').textContent.length > 2,
       $('#ladder-label').textContent);
+
+    check('the ladder draws a proportional visual',
+      Boolean($('#ladder-visual svg .ladder-body, #ladder-visual svg .ladder-field, #ladder-visual svg .ladder-orbit')),
+      'no mark found');
   }
 
   /* Interaction: command palette */

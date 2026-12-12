@@ -1443,3 +1443,26 @@ body:has(dialog[open]) { overflow: hidden; }
 }
 .glossary-full { font-family: var(--mono); font-size: 9px; letter-spacing: 0.08em; color: var(--dim); text-transform: uppercase; }
 .glossary-entry dd { font-size: 12px; line-height: 1.65; color: var(--muted); }
+
+/* ── Ladder visuals ───────────────────────────────────────────────────────── */
+.ladder-card { grid-template-columns: 96px 1fr; align-items: start; }
+.ladder-card > .ladder-visual { grid-row: span 3; }
+.ladder-card > .ladder-bar,
+.ladder-card > .hint { grid-column: 1 / -1; }
+.ladder-visual { display: grid; place-items: center; }
+.ladder-figure { width: 96px; height: 96px; color: var(--solar); }
+.ladder-body { fill: rgba(255, 184, 77, 0.16); }
+.ladder-rim { fill: none; stroke: var(--solar); stroke-width: 1; opacity: 0.85; }
+.ladder-orbit { fill: none; stroke: var(--plasma); stroke-width: 0.9; opacity: 0.55; stroke-dasharray: 3 3; }
+.ladder-core { fill: var(--solar); }
+.ladder-moon { fill: var(--paper); }
+.ladder-field { color: var(--plasma); }
+.ladder-human { stroke: var(--paper); stroke-width: 1; fill: var(--paper); opacity: 0.7; }
+.ladder-figure-caption {
+  font-family: var(--mono); font-size: 7px; letter-spacing: 0.1em;
+  fill: var(--dim); text-anchor: middle;
+}
+@media (max-width: 640px) {
+  .ladder-card { grid-template-columns: 1fr; }
+  .ladder-card > .ladder-visual { grid-row: auto; }
+}
