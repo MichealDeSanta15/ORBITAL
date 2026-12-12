@@ -677,6 +677,57 @@ export function seededRandom(seed = 42) {
   return () => { state = (Math.imul(1664525, state) + 1013904223) >>> 0; return state / 4294967296; };
 }
 
+/**
+ * Pick a legible UI accent from a body's palette.
+ *
+ * palette[0] is chosen for a 3D swatch, not for text: Earth's is #0b2f63 (a
+ * 1.5:1 navy) and Mars's is 3.9:1. Using them as --solar made the hero title
+ * unreadable and turned the amber accent green the moment the atlas booted.
+ * This walks the palette and lightens toward white until it clears WCAG AA
+ * against the near-black page, keeping the body's hue.
+ */
+const srgbToLinear = (c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+const relativeLuminance = ([r, g, b]) =>
+  0.2126 * srgbToLinear(r) + 0.7152 * srgbToLinear(g) + 0.0722 * srgbToLinear(b);
+
+export function contrastOn(hex, background = '#05070c') {
+  const parse = (value) => {
+    const clean = value.replace('#', '');
+    const full = clean.length === 3 ? clean.split('').map((c) => c + c).join('') : clean;
+    return [0, 2, 4].map((i) => parseInt(full.slice(i, i + 2), 16) / 255);
+  };
+  const [a, b] = [relativeLuminance(parse(hex)), relativeLuminance(parse(background))]
+    .sort((x, y) => y - x);
+  return (a + 0.05) / (b + 0.05);
+}
+
+const mixToWhite = (hex, t) => {
+  const clean = hex.replace('#', '');
+  const full = clean.length === 3 ? clean.split('').map((c) => c + c).join('') : clean;
+  const channels = [0, 2, 4].map((i) => parseInt(full.slice(i, i + 2), 16));
+  return '#' + channels
+    .map((v) => Math.round(v + (255 - v) * t).toString(16).padStart(2, '0'))
+    .join('');
+};
+
+/**
+ * @param {string[]} palette  body palette, darkest-to-lightest-ish
+ * @param {number} minRatio   WCAG AA for normal text is 4.5
+ */
+export function accentFrom(palette, minRatio = 4.5) {
+  // Prefer the palette entry that already works as an accent, then lighten the
+  // first one if none does. Lightening preserves the hue the body is known for.
+  const candidates = [palette[0], palette[1], palette[2]].filter(Boolean);
+  const ready = candidates.find((color) => contrastOn(color) >= minRatio);
+  if (ready) return ready;
+  let color = candidates[0] ?? '#ffb84d';
+  for (let t = 0.05; t <= 1; t += 0.05) {
+    color = mixToWhite(candidates[0] ?? '#ffb84d', t);
+    if (contrastOn(color) >= minRatio) return color;
+  }
+  return '#ffb84d';
+}
+
 /** Light travel time for a distance in km, as a readable string. */
 export function lightTime(km) {
   const seconds = km / 299792.458;

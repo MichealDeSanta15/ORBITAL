@@ -448,8 +448,12 @@ if (mode === 'main') {
       return ok;
     })(), $$('#body-extra .bar').map((b) => b.style.width).join(', '));
 
-    check('clicking Saturn swaps the accent colour',
-      document_.documentElement.style.getPropertyValue('--solar').length > 0);
+    // The accent is scoped to #atlas on purpose: setting it on documentElement
+    // repainted the hero title in the selected body's palette colour.
+    check('clicking Saturn tints the atlas, not the whole page',
+      $('#atlas').style.getPropertyValue('--solar').length > 0
+      && document_.documentElement.style.getPropertyValue('--solar') === '',
+      `atlas=${$('#atlas').style.getPropertyValue('--solar')} root=${document_.documentElement.style.getPropertyValue('--solar')}`);
   }
 
   /* Interaction: weight slider */

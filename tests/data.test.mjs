@@ -349,3 +349,22 @@ test('a star’s stated radius matches its own radius field', async () => {
       `${id} states ${stated} solar radii but its radius field implies ${implied.toFixed(0)}`);
   }
 });
+
+test('every body yields a legible UI accent', async () => {
+  const { bodies, accentFrom, contrastOn } = await import('../src/data.mjs');
+
+  // palette[0] is a 3D swatch colour. Earth's is #0b2f63 — 1.5:1 on the page
+  // background — and it was being used directly as --solar, which painted the
+  // hero title in near-invisible navy. accentFrom must return something that
+  // clears WCAG AA for the small labels it is used on.
+  for (const [id, body] of Object.entries(bodies)) {
+    const accent = accentFrom(body.palette);
+    const ratio = contrastOn(accent);
+    assert.ok(ratio >= 4.5, `${id} accent ${accent} is only ${ratio.toFixed(1)}:1`);
+    assert.match(accent, /^#[0-9a-f]{6}$/i, `${id} accent is not a hex colour`);
+  }
+
+  // A palette that is already legible must pass through untouched — the hue is
+  // the point, so do not lighten colours that do not need it.
+  assert.equal(accentFrom(['#fff3c4', '#ffb03a', '#ff5e1f']), '#fff3c4');
+});

@@ -5,7 +5,7 @@
  * major moons and three nearby stars, laid out from real orbital elements for
  * today's date. Everything is pickable; the camera tweens between targets.
  */
-import { bodies, byGroup } from './data.mjs';
+import { bodies, byGroup, accentFrom } from './data.mjs';
 import { Stage } from './engine/stage.mjs';
 import { Flight, AU_UNITS } from './engine/flight.mjs';
 import { registerServiceWorker } from './services/pwa.mjs';
@@ -211,8 +211,10 @@ function selectTarget(id, { fromFlight = false } = {}) {
   ];
   $('#target-stats').innerHTML = stats.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
 
-  document.documentElement.style.setProperty('--solar', body.palette[0]);
-  document.documentElement.style.setProperty('--solar-soft', body.palette[1]);
+  // Same rule as the story page: palette[0] is a swatch colour, not a text
+  // accent. accentFrom guarantees WCAG AA contrast for the target's hue.
+  document.documentElement.style.setProperty('--solar', accentFrom(body.palette));
+  document.documentElement.style.setProperty('--solar-soft', body.palette[2]);
   $('#hud-target').textContent = body.name.toUpperCase();
 }
 

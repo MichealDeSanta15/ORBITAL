@@ -305,8 +305,15 @@ const FINAL_FRAG = /* glsl */`
   uniform float uGrain;
   uniform vec2 uResolution;
 
+  // Integer-ish hash. The old sin-based one produced a visible diagonal
+  // lattice: it was fed vUv * uResolution where uResolution is in CSS pixels,
+  // but the buffer is rendered at devicePixelRatio, so adjacent fragments
+  // sampled almost the same input and the noise clumped into a weave.
+  // gl_FragCoord is already in device pixels, so grain is now one texel wide.
   float hash(vec2 p) {
-    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
   }
 
   void main() {
@@ -318,8 +325,11 @@ const FINAL_FRAG = /* glsl */`
     color *= vig;
 
     // Fine film grain — keeps gradients from banding on cheap panels.
-    float n = hash(vUv * uResolution + fract(uTime) * 431.0);
-    color += (n - 0.5) * uGrain;
+    // Tinted by luminance so it reads as film, not static, and kept subtle
+    // enough that it never turns the background into visible noise.
+    float n = hash(gl_FragCoord.xy + fract(uTime) * 137.0);
+    float luma = dot(color, vec3(0.2126, 0.7152, 0.0722));
+    color += (n - 0.5) * uGrain * (0.35 + luma * 0.65);
 
     // Gentle teal/orange split for a cinematic feel.
     color.r *= 1.015;
@@ -379,7 +389,7 @@ export class Stage {
         tDiffuse: { value: null },
         uTime: { value: 0 },
         uVignette: { value: 0.85 },
-        uGrain: { value: 0.035 },
+        uGrain: { value: 0.018 },
         uResolution: { value: new THREE.Vector2(1, 1) },
       },
       vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,

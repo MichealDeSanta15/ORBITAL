@@ -7,7 +7,7 @@
  */
 import {
   bodies, bodyList, byGroup, groups, chapters, cosmicLadder, articles, quiz,
-  clamp, scrollProgress, weightOn, lightTime, orbitalPosition,
+  clamp, scrollProgress, weightOn, lightTime, orbitalPosition, accentFrom,
 } from './data.mjs';
 import { Stage } from './engine/stage.mjs';
 import { SceneDirector } from './engine/scenes.mjs';
@@ -16,6 +16,16 @@ import { registerServiceWorker } from './services/pwa.mjs';
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
+
+/** Lighten a hex colour toward white by t (0–1), for soft-accent variants. */
+function tint(hex, t) {
+  const clean = hex.replace('#', '');
+  const full = clean.length === 3 ? clean.split('').map((c) => c + c).join('') : clean;
+  return '#' + [0, 2, 4].map((i) => {
+    const v = parseInt(full.slice(i, i + 2), 16);
+    return Math.round(v + (255 - v) * t).toString(16).padStart(2, '0');
+  }).join('');
+}
 
 const state = {
   scene: 'origin',
@@ -280,9 +290,17 @@ function selectBody(id, { scrollTo = false } = {}) {
         <div class="compare-row"><span>${term}</span><b class="fact-val">${value}</b></div>`).join('')}
     </div>`;
 
-  document.documentElement.style.setProperty('--solar', body.palette[0]);
-  document.documentElement.style.setProperty('--solar-soft', body.palette[1]);
-  document.documentElement.style.setProperty('--plasma', body.palette[2]);
+  // Tint the atlas to the selected body — but only the atlas. These used to be
+  // set on documentElement, so booting with Earth selected repainted the hero
+  // title in Earth's dark green (#2b6f4e) and the CTA in its navy. Scoping the
+  // variables to #atlas keeps the brand amber everywhere else.
+  const atlas = $('#atlas');
+  if (atlas) {
+    const accent = accentFrom(body.palette);
+    atlas.style.setProperty('--solar', accent);
+    atlas.style.setProperty('--solar-soft', tint(accent, 0.35));
+    atlas.style.setProperty('--plasma', body.palette[2]);
+  }
 
   updateWeight();
   updateNearby(id);
