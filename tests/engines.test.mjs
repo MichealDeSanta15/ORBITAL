@@ -167,3 +167,14 @@ test('the illumination fraction and the phase name never disagree', async () => 
     if (info.name === 'New moon') assert.ok(info.illumination < 0.1, `new at ${info.percent}%`);
   }
 });
+
+test('the guide resolves "it" through the page rewrite hook', async () => {
+  const { answer } = await import('../src/services/guide.mjs');
+  const { bodies } = await import('../src/data.mjs');
+
+  // Simulates main.mjs's contextual rewrite: "it" → the selected body.
+  const rewrite = (question, name) => question.replace(/\bit\b(?!\s+is)/i, name);
+  const reply = answer(rewrite('how far is it', bodies.saturn.name));
+  assert.match(reply.text, /Saturn/);
+  assert.match(reply.text, /AU/);
+});

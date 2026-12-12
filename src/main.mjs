@@ -987,7 +987,18 @@ function wireGuide() {
   const log = $('#guide-log');
   if (!dialog || !input || !log) return;
 
-  const guide = createGuide({ mass: () => state.mass });
+  // Contextual shorthand: "how far is it?" resolves to whatever is selected in
+  // the atlas. Rewriting the question is cheaper and clearer than teaching the
+  // engine about pronouns.
+  const contextual = (question) => {
+    const selected = bodies[state.body];
+    if (!selected) return question;
+    return question
+      .replace(/\bit\b(?!\s+is)/i, selected.name)
+      .replace(/\bthis (world|planet|body|moon)\b/i, selected.name);
+  };
+
+  const guide = createGuide({ mass: () => state.mass, rewrite: contextual });
 
   const suggest = $('#guide-suggest');
   if (suggest) {

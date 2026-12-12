@@ -316,7 +316,7 @@ export function answer(question, { mass = 70, now = new Date() } = {}) {
  * Kept separate from the pure `answer()` so the engine can be tested without
  * a document.
  */
-export function createGuide({ root = document, mass = () => 70 } = {}) {
+export function createGuide({ root = document, mass = () => 70, rewrite = (q) => q } = {}) {
   const $ = (selector) => root.querySelector(selector);
   const input = $('#guide-input');
   const log = $('#guide-log');
@@ -343,7 +343,9 @@ export function createGuide({ root = document, mass = () => 70 } = {}) {
 
   const ask = (question) => {
     append('you', question);
-    const reply = answer(question, { mass: mass() });
+    // `rewrite` lets the page resolve shorthand like "it" against live state
+    // without the engine needing to know what is selected.
+    const reply = answer(rewrite(question), { mass: mass() });
     const bubble = append('orbital', reply.text, reply.detail);
     if (reply.refs?.length) {
       bubble.dataset.refs = JSON.stringify(reply.refs);

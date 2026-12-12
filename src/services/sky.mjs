@@ -150,6 +150,7 @@ export class SkyView {
     }));
     this.buildStars();
     this.buildPlanets();
+    this.buildHorizon();
     this.resize();
     return this;
   }
@@ -213,6 +214,49 @@ export class SkyView {
     this.starPoints = new THREE.Points(geometry, this.starMaterial);
     this.starPoints.frustumCulled = false;
     this.scene.add(this.starPoints);
+  }
+
+  /** A horizon ring and cardinal points, so the view is orientable. */
+  buildHorizon() {
+    const points = [];
+    for (let i = 0; i <= 96; i++) {
+      const az = (i / 96) * Math.PI * 2;
+      points.push(new THREE.Vector3(Math.sin(az) * 90, 0, -Math.cos(az) * 90));
+    }
+    const geometry = new THREE.BufferGeometry().setFromPoints(points);
+    this.horizon = new THREE.Line(geometry, new THREE.LineBasicMaterial({
+      color: 0x2b3a4a, transparent: true, opacity: 0.7,
+    }));
+    this.scene.add(this.horizon);
+
+    // Cardinal markers as small billboarded sprites would need a texture; a
+    // DOM layer is cheaper and crisper.
+    this.cardinals = document.createElement('div');
+    this.cardinals.className = 'sky-cardinals';
+    this.canvas.parentElement.append(this.cardinals);
+    for (const [label, az] of [['N', 0], ['E', 90], ['S', 180], ['W', 270]]) {
+      const node = document.createElement('span');
+      node.className = 'sky-cardinal';
+      node.textContent = label;
+      node.dataset.az = String(az);
+      this.cardinals.append(node);
+    }
+  }
+
+  /** Place the cardinal labels on the horizon ring. */
+  paintCardinals() {
+    if (!this.cardinals) return;
+    const rect = this.canvas.getBoundingClientRect();
+    const v = new THREE.Vector3();
+    for (const node of this.cardinals.children) {
+      const az = Number(node.dataset.az) * DEG;
+      v.set(Math.sin(az) * 90, 0, -Math.cos(az) * 90).project(this.camera);
+      const x = (v.x * 0.5 + 0.5) * rect.width;
+      const y = (-v.y * 0.5 + 0.5) * rect.height;
+      const visible = v.z < 1 && x > -30 && x < rect.width + 30;
+      node.style.opacity = visible ? '1' : '0';
+      node.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`;
+    }
   }
 
   buildPlanets() {
@@ -351,6 +395,7 @@ export class SkyView {
       this.camera.lookAt(0, 0, 0);
       this.renderer.render(this.scene, this.camera);
       this.paintLabels();
+      this.paintCardinals();
     };
     loop();
   }
@@ -377,6 +422,9 @@ export class SkyView {
   dispose() {
     this.stop();
     this.labelLayer?.remove();
+    this.cardinals?.remove();
+    this.horizon?.geometry.dispose();
+    this.horizon?.material.dispose();
     this.starPoints?.geometry.dispose();
     this.starMaterial?.dispose();
     this.renderer.dispose();
