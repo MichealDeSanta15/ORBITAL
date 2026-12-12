@@ -311,3 +311,24 @@ test('Vesta is not passed off as a dwarf planet', async () => {
   assert.equal(bodies.vesta.group, 'small');
   assert.match(bodies.vesta.type, /PROTOPLANET/);
 });
+
+test('each scale-ladder rung is labelled with its own order of magnitude', async () => {
+  const { cosmicLadder } = await import('../src/data.mjs');
+
+  const superscript = { 0: '⁰', 1: '¹', 2: '²', 3: '³', 4: '⁴', 5: '⁵', 6: '⁶', 7: '⁷', 8: '⁸', 9: '⁹' };
+  const toSuperscript = (n) => String(n).split('').map((digit) => superscript[digit]).join('');
+
+  // Four rungs used to be off by one or two orders — Earth read 10⁵ m (100 km)
+  // next to a detail line about a 12,742 km diameter — so the label has to be
+  // derived from `size`, not written by hand.
+  for (const rung of cosmicLadder) {
+    const expected = `10${toSuperscript(Math.floor(Math.log10(rung.size)))} m`;
+    assert.equal(rung.scale, expected, `${rung.label} is labelled ${rung.scale}`);
+  }
+
+  // And the ladder must actually climb.
+  for (let i = 1; i < cosmicLadder.length; i++) {
+    assert.ok(cosmicLadder[i].size > cosmicLadder[i - 1].size,
+      `${cosmicLadder[i].label} does not exceed ${cosmicLadder[i - 1].label}`);
+  }
+});

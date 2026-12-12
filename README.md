@@ -57,7 +57,8 @@ the same data as the story page.
   enhancements that degrade silently.
 - **Command palette** (`⌘K` / `Ctrl-K`) over every chapter, world and field note.
 - **Weight calculator** using real surface gravities, and a **ten-rung scale
-  ladder** from 1.7 m to 8.8 × 10²⁶ m.
+  ladder** from a city (10⁴ m) to the observable universe (8.8 × 10²⁶ m), each
+  rung labelled with the order of magnitude it actually is.
 - **Accessibility as a constraint, not an afterthought:** a skip link, live
   regions on the boot sequence, focus management in every dialog, `aria-pressed`
   on all toggles, and a full reduced-motion path. The site reads fine with
@@ -117,7 +118,7 @@ npm run serve    # serve an existing build
 ### Verifying
 
 ```bash
-npm test         # 37 unit tests: data integrity, orbital maths, build output
+npm test         # 38 unit tests: data integrity, orbital maths, build output
 npm run check    # boots all three pages in jsdom and drives the UI (no browser needed)
 npm run verify   # build + test + check, in the order CI runs them
 ```

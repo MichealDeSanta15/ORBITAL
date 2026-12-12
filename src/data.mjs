@@ -510,13 +510,13 @@ export const chapters = [
 
 export const cosmicLadder = [
   { scale: '10⁴ m', label: 'A city', detail: 'Where most of us have spent our whole lives.', size: 1e4 },
-  { scale: '10⁵ m', label: 'Earth', detail: '12,742 km across. Every human who ever lived.', size: 1.27e7 },
+  { scale: '10⁷ m', label: 'Earth', detail: '12,742 km across. Every human who ever lived.', size: 1.27e7 },
   { scale: '10⁹ m', label: 'Sun', detail: '109 Earths side by side. 99.86% of the system’s mass.', size: 1.39e9 },
   { scale: '10¹¹ m', label: '1 AU', detail: 'Earth’s orbit. Light takes 8 m 20 s to cross it.', size: 1.5e11 },
   { scale: '10¹³ m', label: 'The heliosphere', detail: 'The Sun’s wind bubble. Voyager 1 crossed out in 2012.', size: 1.8e13 },
-  { scale: '10¹⁶ m', label: '1 light-year', detail: '9.46 trillion km. Proxima Centauri is 4.24 of these away.', size: 9.46e15 },
-  { scale: '10¹⁸ m', label: 'The nearest stars', detail: 'A handful of suns within 20 light-years.', size: 1.9e17 },
-  { scale: '10²¹ m', label: 'The Milky Way', detail: '100,000 light-years across. 100–400 billion stars.', size: 9.5e20 },
+  { scale: '10¹⁵ m', label: '1 light-year', detail: '9.46 trillion km. Proxima Centauri is 4.24 of these away.', size: 9.46e15 },
+  { scale: '10¹⁷ m', label: 'The nearest stars', detail: 'A handful of suns within 20 light-years.', size: 1.9e17 },
+  { scale: '10²⁰ m', label: 'The Milky Way', detail: '100,000 light-years across. 100–400 billion stars.', size: 9.5e20 },
   { scale: '10²³ m', label: 'The Local Group', detail: 'Andromeda is 2.5 million light-years away and approaching.', size: 3e23 },
   { scale: '10²⁶ m', label: 'The observable universe', detail: '93 billion light-years across. 13.8 billion years old.', size: 8.8e26 },
 ];
