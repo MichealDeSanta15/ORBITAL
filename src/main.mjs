@@ -613,12 +613,21 @@ function wirePalette() {
   const render = () => {
     results.innerHTML = filtered.length
       ? filtered.slice(0, 40).map((entry, i) => `
-        <li role="option" aria-selected="${i === selected}" data-i="${i}">
+        <li role="option" id="palette-opt-${i}" aria-selected="${i === selected}" data-i="${i}">
           <span class="p-swatch" style="background:${entry.swatch}"></span>
           <span class="p-label">${entry.label}</span>
           <span class="p-kind">${entry.kind}</span>
         </li>`).join('')
-      : '<li><span class="p-label" style="color:var(--dim)">No match.</span></li>';
+      : '<li role="presentation"><span class="p-label" style="color:var(--dim)">No match.</span></li>';
+
+    // Screen readers follow aria-activedescendant, not the .selected class, so
+    // the input has to point at whichever option is currently highlighted.
+    if (filtered.length) {
+      input.setAttribute('aria-activedescendant', `palette-opt-${selected}`);
+      results.children[selected]?.scrollIntoView({ block: 'nearest' });
+    } else {
+      input.removeAttribute('aria-activedescendant');
+    }
   };
 
   const filter = () => {
@@ -632,9 +641,23 @@ function wirePalette() {
 
   input.addEventListener('input', filter);
   input.addEventListener('keydown', (event) => {
-    if (event.key === 'ArrowDown') { event.preventDefault(); selected = Math.min(filtered.length - 1, selected + 1); render(); }
-    else if (event.key === 'ArrowUp') { event.preventDefault(); selected = Math.max(0, selected - 1); render(); }
-    else if (event.key === 'Enter') {
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      selected = Math.min(filtered.length - 1, selected + 1);
+      render();
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      selected = Math.max(0, selected - 1);
+      render();
+    } else if (event.key === 'Home' && filtered.length) {
+      event.preventDefault();
+      selected = 0;
+      render();
+    } else if (event.key === 'End' && filtered.length) {
+      event.preventDefault();
+      selected = Math.min(filtered.length, 40) - 1;
+      render();
+    } else if (event.key === 'Enter') {
       event.preventDefault();
       const entry = filtered[selected];
       if (entry) { dialog.close(); entry.go(); }

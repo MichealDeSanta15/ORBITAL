@@ -452,7 +452,9 @@
   <dialog id="palette" class="palette" aria-labelledby="palette-label">
     <div class="palette-input">
       <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-      <input id="palette-search" type="text" placeholder="Search worlds, chapters, tools…" autocomplete="off" aria-labelledby="palette-label" />
+      <input id="palette-search" type="text" placeholder="Search worlds, chapters, tools…" autocomplete="off"
+        role="combobox" aria-expanded="true" aria-controls="palette-results" aria-autocomplete="list"
+        aria-labelledby="palette-label" />
       <button data-close class="palette-esc">ESC</button>
     </div>
     <h2 id="palette-label" class="sr-only">Command palette</h2>

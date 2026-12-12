@@ -484,6 +484,26 @@ if (mode === 'main') {
     check('palette opens and lists results', $$('#palette-results li').length > 5,
       `${$$('#palette-results li').length} results`);
     check('palette opens as a modal', $('#palette').hasAttribute('open'));
+    check('palette is announced as a combobox',
+      $('#palette-search')?.getAttribute('role') === 'combobox');
+    check('palette points at a real active option',
+      ($('#palette-search')?.getAttribute('aria-activedescendant') ?? '').startsWith('palette-opt-'),
+      $('#palette-search')?.getAttribute('aria-activedescendant'));
+    check('the active option exists in the list',
+      Boolean(document_.getElementById($('#palette-search').getAttribute('aria-activedescendant'))));
+
+    // Arrow keys move the highlight and the announced option together.
+    $('#palette-search').dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    check('arrow keys move the active descendant',
+      $('#palette-search')?.getAttribute('aria-activedescendant') === 'palette-opt-1',
+      $('#palette-search')?.getAttribute('aria-activedescendant'));
+
+    // Filtering to nothing must not leave a dangling reference.
+    $('#palette-search').value = 'zzzzz-no-such-world';
+    $('#palette-search').dispatchEvent(new window.Event('input', { bubbles: true }));
+    check('a no-match filter clears the active descendant',
+      !$('#palette-search').hasAttribute('aria-activedescendant'),
+      $('#palette-search').getAttribute('aria-activedescendant'));
   }
 
   /* Interaction: article reader */
