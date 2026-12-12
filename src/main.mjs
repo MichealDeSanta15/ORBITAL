@@ -7,11 +7,11 @@
  */
 import {
   bodies, bodyList, byGroup, groups, chapters, cosmicLadder, articles, quiz,
-  clamp, scrollProgress, weightOn, lightTime,
+  clamp, scrollProgress, weightOn, lightTime, orbitalPosition,
 } from './data.mjs';
 import { Stage } from './engine/stage.mjs';
 import { SceneDirector } from './engine/scenes.mjs';
-import { loadAPOD, loadNEO, loadISS, startISSPolling } from './services/live.mjs';
+import { loadAPOD, loadNEO, loadISS, startISSPolling, voyagerTelemetry } from './services/live.mjs';
 import { registerServiceWorker } from './services/pwa.mjs';
 
 const $ = (selector, root = document) => root.querySelector(selector);
@@ -453,6 +453,19 @@ function buildMissions() {
   });
 }
 
+/**
+ * Voyager 1's distance, extrapolated from its published recession rate. It is
+ * the one interstellar object we can put a live number on without a feed.
+ */
+function paintVoyager() {
+  const { au, km, lightHours } = voyagerTelemetry(new Date());
+  $('#voyager-au').textContent = au.toFixed(2);
+  $('#voyager-km').textContent = (km / 1e9).toFixed(2);
+  $('#voyager-light').textContent = lightHours >= 24
+    ? `${(lightHours / 24).toFixed(2)} days`
+    : `${lightHours.toFixed(1)} hours`;
+}
+
 const TIMELINE = [
   { year: '1610', title: 'Galileo turns a telescope skyward', text: 'Four moons of Jupiter, and the beginning of observational astronomy.' },
   { year: '1687', title: 'Newton publishes the Principia', text: 'One law of gravitation explains the Moon and the planets at once.' },
@@ -753,6 +766,7 @@ function wireAll() {
   buildRail();
   buildAtlasIndex();
   buildMissions();
+  paintVoyager();
   buildTimeline();
   buildQuiz();
   wireOrrery();
@@ -884,17 +898,25 @@ function wireDialogs() {
 
 function wireHeroTelemetry() {
   const paint = () => {
+    // Greenwich mean sidereal time, in degrees, from the standard IAU 1982
+    // expression. (True *local* sidereal time needs an observer longitude,
+    // which a visitor has not given us — so we report Greenwich and say so.)
     const now = new Date();
-    const hours = now.getUTCHours() + now.getUTCMinutes() / 60 + now.getUTCSeconds() / 3600;
-    const lst = ((hours + 0) * 15) % 360; // roughly: GMST per degree of longitude (Greenwich)
-    const au = 1.0000010178; // Earth's mean distance; seasonal variation is ±1.7%
-    const distKm = au * 149597870.7;
-    const tel = {
-      lst: `${lst.toFixed(2)}°`,
-      au: `${au.toFixed(6)} AU`,
+    const julianDate = now.getTime() / 86400000 + 2440587.5;
+    const T = (julianDate - 2451545.0) / 36525;
+    const gmst = (280.46061837 + 360.98564736629 * (julianDate - 2451545.0)
+      + 0.000387933 * T * T - (T * T * T) / 38710000) % 360;
+
+    // Earth's real distance from the Sun for right now.
+    const position = orbitalPosition(bodies.earth, now);
+    const distKm = position.r * 149597870.7;
+
+    const telemetry = {
+      lst: `${((gmst + 360) % 360).toFixed(2)}°`,
+      au: `${position.r.toFixed(6)} AU`,
       light: lightTime(distKm),
     };
-    for (const [key, value] of Object.entries(tel)) {
+    for (const [key, value] of Object.entries(telemetry)) {
       const el = $(`[data-tel="${key}"]`);
       if (el) el.textContent = value;
     }

@@ -556,7 +556,11 @@ if (mode === 'main') {
       [...declaredScenes].every((name) => activated.has(name)),
       `${activated.size}/${declaredScenes.size}: ${[...declaredScenes].filter((n) => !activated.has(n)).join(', ')}`);
 
-    check('every chapter builds and animates without errors',
+    check('the Voyager strip shows a live distance',
+    Number($('#voyager-au')?.textContent) > 100,
+    `${$('#voyager-au')?.textContent} AU · ${$('#voyager-light')?.textContent}`);
+
+  check('every chapter builds and animates without errors',
       problems.length === sceneErrorsBefore,
       problems.slice(sceneErrorsBefore).join(' | '));
   }
