@@ -840,53 +840,48 @@ export class HorizonScene {
                   float radial = (rr - uDiskInner) / (uDiskOuter - uDiskInner);
                   float ang = atan(hit.z, hit.x);
 
-                  // Filaments run *along* the orbit, with only gentle radial
-                  // banding. Strong concentric rings read as knit fabric; along-
-                  // orbit streaks read as plasma.
-                  float streak = fbm2(vec2(ang * 30.0 + rr * 0.7, rr * 2.0 - uTime * 0.35));
-                  float fine   = noise2(vec2(ang * 110.0 + rr * 2.0, rr * 12.0 - uTime * 1.1));
-                  float rings  = 0.5 + 0.5 * sin(rr * 26.0 + streak * 9.0);
-                  // Very fine concentric arcs, low amplitude: this is the
-                  // diffraction-grating texture in the reference. Coarse or
-                  // high-contrast versions of it read as knit fabric instead.
-                  float ringsFine = 0.5 + 0.5 * sin(rr * 165.0 - streak * 14.0);
+                  // Two components, and the balance between them is the whole
+                  // look: a smooth luminous body that carries the colour and
+                  // the glow, plus sparse bright fibres laid over it. A body
+                  // alone reads as a solid slab; fibres alone read as a coil of
+                  // wire. Neither is right.
+                  float warp = fbm2(vec2(ang * 3.0 + rr * 0.45, rr * 1.3 - uTime * 0.2)) - 0.5;
+                  float ring = 0.5 + 0.5 * sin(rr * 34.0 + warp * 26.0 - uTime * 1.1);
+                  float fibre = pow(ring, 18.0);
 
-                  // Contrast is deliberately narrow: 0.4 → 1.0, not 0 → 1.
-                  float lanes = mix(0.42, 1.0, smoothstep(0.25, 0.8, streak));
-                  float filaments = lanes
-                    * (0.85 + 0.15 * fine)
-                    * (0.92 + 0.08 * rings)
-                    * (0.9 + 0.1 * ringsFine);
+                  // The body is textured by the same fibres: a perfectly smooth
+                  // band bleaches to featureless white under bloom and the
+                  // structure disappears exactly where it should be most visible.
+                  float body = pow(1.0 - smoothstep(0.02, 0.95, radial), 1.7)
+                             * (0.8 + 0.2 * fibre);
 
-                  // Temperature: white-hot at the inner edge, deep red outside.
-                  vec3 hot  = vec3(1.0, 0.97, 0.90);
-                  vec3 warm = vec3(1.0, 0.72, 0.32);
-                  vec3 cool = vec3(0.85, 0.22, 0.03);
-                  vec3 deep = vec3(0.35, 0.06, 0.01);
-                  vec3 diskCol = mix(hot, warm, smoothstep(0.0, 0.18, radial));
-                  diskCol = mix(diskCol, cool, smoothstep(0.18, 0.62, radial));
-                  diskCol = mix(diskCol, deep, smoothstep(0.62, 1.0, radial));
+                  float clump = fbm2(vec2(ang * 15.0 + rr * 1.3, rr * 2.4 - uTime * 0.32));
+                  clump = pow(clamp(clump, 0.0, 1.0), 1.7);
+                  float filaments = fibre * mix(0.22, 1.0, clump);
 
-                  // A bright, narrow inner rim just outside the ISCO.
-                  float innerRim = exp(-pow((radial - 0.04) / 0.07, 2.0));
-                  diskCol += vec3(1.0, 0.95, 0.85) * innerRim * 1.4;
+                  float density = body * 0.55 + filaments * 0.5;
 
-                  // Orbital velocity (Keplerian, r_s = 1 units).
+                  // Temperature: white-hot inner, amber, then deep red.
+                  vec3 hot  = vec3(1.0, 0.98, 0.93);
+                  vec3 warm = vec3(1.0, 0.76, 0.36);
+                  vec3 cool = vec3(0.95, 0.28, 0.05);
+                  vec3 deep = vec3(0.36, 0.06, 0.01);
+                  vec3 diskCol = mix(hot, warm, smoothstep(0.0, 0.14, radial));
+                  diskCol = mix(diskCol, cool, smoothstep(0.14, 0.55, radial));
+                  diskCol = mix(diskCol, deep, smoothstep(0.55, 1.0, radial));
+
+                  // Doppler beaming and gravitational redshift.
                   float vmag = sqrt(0.5 / max(rr, 1.5));
                   vec3 vdir = normalize(vec3(-hit.z, 0.0, hit.x));
                   float approach = dot(vdir, -normalize(vel));
-                  float doppler = pow(1.0 / max(0.1, 1.0 - vmag * approach), 2.4);
+                  float doppler = pow(1.0 / max(0.1, 1.0 - vmag * approach), 2.3);
                   float redshift = sqrt(max(0.0, 1.0 - 1.0 / max(rr, 1.01)));
+                  float gain = doppler * redshift;
 
-                  float brightness = filaments * doppler * redshift;
-                  diskCol *= brightness * 3.1;
+                  vec3 diskEmission = diskCol * (body * 1.25 + filaments * 7.0) * gain;
 
-                  // Soft outer edge only — the inner edge stays sharp.
-                  diskCol *= 1.0 - smoothstep(0.82, 1.0, radial);
-
-                  float density = clamp(0.55 + 0.45 * filaments, 0.0, 1.0);
-                  emission += diskCol * transmittance * density;
-                  transmittance *= clamp(1.0 - density * 0.9, 0.0, 1.0);
+                  emission += diskEmission * transmittance;
+                  transmittance *= clamp(1.0 - density * 0.75, 0.0, 1.0);
                   if (transmittance < 0.02) break;
                 }
               }
@@ -1022,7 +1017,7 @@ export class HorizonScene {
     const uniforms = this.sky.material.uniforms;
     uniforms.uCameraPos.value.copy(stage.camera.position);
     uniforms.uTime.value = time;
-    uniforms.uExposure.value = 1.15 + eased * 0.2;
+    uniforms.uExposure.value = 1.05 + eased * 0.1;
     // Inside the horizon the shader has nothing to show; fade it out.
     uniforms.uInside.value = inside > 0.02 ? 1 : 0;
 
