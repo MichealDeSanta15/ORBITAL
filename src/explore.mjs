@@ -8,6 +8,7 @@
 import { bodies, byGroup, bodyList } from './data.mjs';
 import { Stage } from './engine/stage.mjs';
 import { Flight } from './engine/flight.mjs';
+import { registerServiceWorker } from './services/pwa.mjs';
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -330,3 +331,5 @@ function wireUI() {
 }
 
 init();
+
+registerServiceWorker();

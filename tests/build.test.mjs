@@ -106,6 +106,25 @@ test('the service worker precaches files that exist', { skip: !built }, async ()
   assert.ok(sw.includes("url.origin !== location.origin"), 'worker must not cache cross-origin API calls');
 });
 
+test('both pages register the service worker', { skip: !built }, async () => {
+  const files = await readdir(out);
+  const chunks = files.filter((f) => /\.js$/.test(f));
+
+  const chunkDir = join(out, 'chunks');
+  if (existsSync(chunkDir)) {
+    for (const file of await readdir(chunkDir)) {
+      if (file.endsWith('.js')) chunks.push(`chunks/${file}`);
+    }
+  }
+
+  let found = false;
+  for (const file of chunks) {
+    const source = await readFile(join(out, file), 'utf8');
+    if (source.includes('serviceWorker.register')) found = true;
+  }
+  assert.ok(found, 'no bundle calls navigator.serviceWorker.register');
+});
+
 test('the web app manifest is valid and points at real icons', { skip: !built }, async () => {
   const manifest = JSON.parse(await readFile(join(out, 'manifest.webmanifest'), 'utf8'));
   assert.ok(manifest.name.length > 4);

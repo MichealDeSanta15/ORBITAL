@@ -6,7 +6,7 @@
  * Output: public/
  *   · index.html / explore.html / credits.html with hashed script + stylesheet URLs
  *   · one entry bundle + shared chunks (esbuild, minified, tree-shaken)
- *   · Three.js copied to vendor/ so it can be cached forever
+ *   · Three.js bundled in — no vendor directory, no import map
  *   · textures, fonts, icons copied verbatim
  *   · PWA service worker + manifest, asset manifest, .br/.gz siblings
  *

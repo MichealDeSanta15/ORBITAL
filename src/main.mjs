@@ -12,6 +12,7 @@ import {
 import { Stage } from './engine/stage.mjs';
 import { SceneDirector } from './engine/scenes.mjs';
 import { loadAPOD, loadNEO, loadISS, startISSPolling } from './services/live.mjs';
+import { registerServiceWorker } from './services/pwa.mjs';
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -931,3 +932,5 @@ init().then(() => {
 
 // Keep the theme in sync without threading it through every scroll frame.
 setInterval(syncTheme, 1200);
+
+registerServiceWorker();
