@@ -13,6 +13,9 @@ import { Stage } from './engine/stage.mjs';
 import { SceneDirector } from './engine/scenes.mjs';
 import { loadAPOD, loadNEO, loadISS, startISSPolling, voyagerTelemetry } from './services/live.mjs';
 import { registerServiceWorker } from './services/pwa.mjs';
+import { createGuide, answer as guideAnswer } from './services/guide.mjs';
+import { SkyView } from './services/sky.mjs';
+import { moonPhase, moonPhaseSvg } from './services/moon.mjs';
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -160,6 +163,20 @@ const sections = () => $$('.chapter');
 let ticking = false;
 let lastChapter = -1;
 
+/** Switch the site to a chapter. Shared by scrolling and keyboard navigation. */
+function applyChapter(index) {
+  if (index === lastChapter) return;
+  lastChapter = index;
+  const chapter = chapters[index];
+  if (!chapter) return;
+  $('#hud-chapter').textContent = `${chapter.n} / ${chapter.label.toUpperCase()}`;
+  updateRail(index);
+  updateNav(index);
+  state.scene = chapter.scene;
+  director?.go(chapter.scene);
+  document.documentElement.dataset.scene = chapter.scene;
+}
+
 function onScroll() {
   if (ticking) return;
   ticking = true;
@@ -171,18 +188,7 @@ function onScroll() {
     for (let i = 0; i < list.length; i++) {
       if (list[i].getBoundingClientRect().top <= marker) index = i;
     }
-    if (index !== lastChapter) {
-      lastChapter = index;
-      const chapter = chapters[index];
-      if (chapter) {
-        $('#hud-chapter').textContent = `${chapter.n} / ${chapter.label.toUpperCase()}`;
-        updateRail(index);
-        updateNav(index);
-        state.scene = chapter.scene;
-        director?.go(chapter.scene);
-        document.documentElement.dataset.scene = chapter.scene;
-      }
-    }
+    applyChapter(index);
     const progress = scrollProgress(scrollY, document.documentElement.scrollHeight, innerHeight);
     $('#hud-progress').style.transform = `scaleX(${progress})`;
     $('.hud-track').setAttribute('aria-valuenow', String(Math.round(progress * 100)));
@@ -352,11 +358,38 @@ function wireOrrery() {
     updateOrreryReadout();
   });
 
-  $('#orrery-today').addEventListener('click', () => {
-    dateInput.value = new Date().toISOString().slice(0, 10);
-    director?.scenes.orrery?.setDate(new Date());
+  const setOrreryDate = (date) => {
+    dateInput.value = date.toISOString().slice(0, 10);
+    director?.scenes.orrery?.setDate(date);
     updateOrreryReadout();
-  });
+  };
+
+  $('#orrery-today').addEventListener('click', () => setOrreryDate(new Date()));
+
+  // Step by one orbital period of the focused body — the natural unit for an
+  // orrery. Earth moves a year, Neptune moves 165, and the shape of the orbit
+  // stays the same, which is the point.
+  const stepOrbit = (direction) => {
+    const scene = director?.scenes.orrery;
+    // The input is the source of truth: the orrery scene is built lazily, and
+    // stepping must work even if this chapter has not been scrolled into view.
+    const base = dateInput.value
+      ? new Date(`${dateInput.value}T12:00:00Z`)
+      : new Date();
+    const focusId = scene?.focus;
+    const body = (focusId && bodies[focusId]) || bodies.earth;
+    const years = body.period || 1;
+    const next = new Date(base.getTime() + direction * years * 365.25 * 86400000);
+    setOrreryDate(next);
+    const label = document.querySelector('#render-status');
+    if (label) {
+      label.textContent = `${body.name}: ${direction > 0 ? '+' : '−'}${years.toFixed(2)} years → ${next.toISOString().slice(0, 10)}`;
+      label.classList.remove('done');
+      setTimeout(() => label.classList.add('done'), 3600);
+    }
+  };
+  $('#orrery-back')?.addEventListener('click', () => stepOrbit(-1));
+  $('#orrery-forward')?.addEventListener('click', () => stepOrbit(1));
 
   const speed = $('#orrery-speed');
   const speedOut = $('#speed-out');
@@ -632,6 +665,8 @@ function wirePalette() {
       swatch: 'transparent',
       go: () => document.getElementById(chapter.id)?.scrollIntoView({ behavior: 'smooth' }),
     })),
+    { label: 'Ask ORBITAL', kind: 'Tool', swatch: 'transparent', go: () => $('#guide-open')?.click() },
+    { label: 'Sky view (AR)', kind: 'Tool', swatch: 'transparent', go: () => $('#sky-open')?.click() },
     { label: 'Field notes · Black holes', kind: 'Article', swatch: 'transparent', go: () => openArticle('horizon') },
     { label: 'Field notes · Star formation', kind: 'Article', swatch: 'transparent', go: () => openArticle('nebula') },
     { label: 'Free flight', kind: 'Tool', swatch: 'transparent', go: () => { location.href = 'explore.html'; } },
@@ -847,6 +882,9 @@ function wireAll() {
   selectBody('earth');
   wireDialogs();
   wireHeroTelemetry();
+  wireGuide();
+  wireSky();
+  wireKeyboard();
 
   addEventListener('scroll', onScroll, { passive: true });
   addEventListener('resize', () => {
@@ -927,6 +965,261 @@ function wireAll() {
     if (!trigger) return;
     event.preventDefault();
     openArticle(trigger.dataset.article);
+  });
+}
+
+/* ══════════════════════════════════════════════════════════════════════════════
+   Ask ORBITAL — offline guide
+   ══════════════════════════════════════════════════════════════════════════════ */
+
+const GUIDE_SUGGESTIONS = [
+  'How much would I weigh on Mars?',
+  'How far is Jupiter right now?',
+  'Compare Earth and Neptune',
+  'Which planet is hottest?',
+  'When is the next perihelion of Mercury?',
+  'How many moons does Saturn have?',
+];
+
+function wireGuide() {
+  const dialog = $('#guide');
+  const input = $('#guide-input');
+  const log = $('#guide-log');
+  if (!dialog || !input || !log) return;
+
+  const guide = createGuide({ mass: () => state.mass });
+
+  const suggest = $('#guide-suggest');
+  if (suggest) {
+    suggest.innerHTML = GUIDE_SUGGESTIONS.map((text) => `
+      <button type="button" class="guide-chip">${text}</button>`).join('');
+    suggest.addEventListener('click', (event) => {
+      const chip = event.target.closest('.guide-chip');
+      if (!chip) return;
+      input.value = chip.textContent;
+      guide.ask(chip.textContent);
+      input.value = '';
+    });
+  }
+
+  const open = () => {
+    if (!log.children.length) {
+      // Seed with one worked example so the panel is never an empty box.
+      guide.ask('How much would I weigh on Mars?');
+    }
+    dialog.showModal();
+    document.dispatchEvent(new CustomEvent('guide:open'));
+    setTimeout(() => input.focus(), 40);
+  };
+  $('#guide-open')?.addEventListener('click', open);
+  // Keyboard shortcut: G, when not typing.
+  addEventListener('keydown', (event) => {
+    if (/input|textarea|select/i.test(document.activeElement?.tagName)) return;
+    if (event.key === 'g' || event.key === 'G') {
+      event.preventDefault();
+      dialog.open ? dialog.close() : open();
+    }
+  });
+}
+
+/* ══════════════════════════════════════════════════════════════════════════════
+   Sky view / AR
+   ══════════════════════════════════════════════════════════════════════════════ */
+
+let skyView;
+let skyStream;
+let skyOrientationBound = false;
+
+function wireSky() {
+  const dialog = $('#sky');
+  const canvas = $('#sky-canvas');
+  if (!dialog || !canvas) return;
+
+  const status = (text) => { const el = $('#sky-status'); if (el) el.textContent = text; };
+  const hud = (text) => { const el = $('#sky-hud'); if (el) el.querySelector('.sky-loc').textContent = text; };
+
+  const paintMoon = () => {
+    const el = $('#sky-moon');
+    const info = moonPhase(new Date());
+    if (!el) return;
+    el.innerHTML = `${moonPhaseSvg(info, 14)}<span>${info.name} · ${info.percent}% lit</span>`;
+  };
+
+  $('#sky-open')?.addEventListener('click', async () => {
+    dialog.showModal();
+    paintMoon();
+    if (!skyView) {
+      try {
+        skyView = new SkyView(canvas, { onStatus: (text) => hud(text) });
+        await skyView.init();
+        skyView.start();
+      } catch (error) {
+        console.warn('ORBITAL: sky view unavailable', error);
+        status('Sky view needs WebGL.');
+        return;
+      }
+    }
+    skyView.resize();
+    status(skyView.observer ? skyView.summary() : 'Set your location to see what is overhead.');
+  });
+
+  // Drag to look around when compass mode is off.
+  let dragging = false;
+  let last = { x: 0, y: 0 };
+  canvas.addEventListener('pointerdown', (event) => {
+    if (skyView?.compassMode) return;
+    dragging = true;
+    last = { x: event.clientX, y: event.clientY };
+    canvas.setPointerCapture(event.pointerId);
+  });
+  canvas.addEventListener('pointermove', (event) => {
+    if (!dragging || !skyView) return;
+    skyView.drag(event.clientX - last.x, event.clientY - last.y);
+    last = { x: event.clientX, y: event.clientY };
+  });
+  canvas.addEventListener('pointerup', () => { dragging = false; });
+  canvas.addEventListener('pointercancel', () => { dragging = false; });
+
+  // Geolocation
+  $('#sky-locate')?.addEventListener('click', () => {
+    if (!navigator.geolocation) { status('This browser has no location API.'); return; }
+    status('Finding you…');
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        skyView?.setObserver(position.coords.latitude, position.coords.longitude);
+        status(skyView?.summary() ?? 'Located.');
+      },
+      () => status('Location denied. The sky is still drawn for the equator.'),
+      { timeout: 8000, maximumAge: 600000 },
+    );
+  });
+
+  // Compass mode
+  $('#sky-compass')?.addEventListener('click', async (event) => {
+    const button = event.currentTarget;
+    const next = button.getAttribute('aria-pressed') !== 'true';
+    button.setAttribute('aria-pressed', String(next));
+    if (skyView) skyView.compassMode = next;
+    if (!next) return;
+
+    // iOS needs an explicit permission prompt from a user gesture.
+    if (typeof DeviceOrientationEvent !== 'undefined'
+      && typeof DeviceOrientationEvent.requestPermission === 'function') {
+      try {
+        const granted = await DeviceOrientationEvent.requestPermission();
+        if (granted !== 'granted') {
+          status('Motion access denied.');
+          button.setAttribute('aria-pressed', 'false');
+          if (skyView) skyView.compassMode = false;
+          return;
+        }
+      } catch {
+        status('Motion access unavailable.');
+        return;
+      }
+    }
+    if (!skyOrientationBound) {
+      skyOrientationBound = true;
+      addEventListener('deviceorientation', (event) => {
+        if (!skyView) return;
+        skyView.orient(event.alpha ?? 0, event.beta ?? 0);
+      });
+    }
+    status('Move your device to look around.');
+  });
+
+  // Camera passthrough (AR)
+  $('#sky-camera')?.addEventListener('click', async (event) => {
+    const button = event.currentTarget;
+    const video = $('#sky-video');
+    const on = button.getAttribute('aria-pressed') === 'true';
+    if (on) {
+      skyStream?.getTracks().forEach((track) => track.stop());
+      skyStream = null;
+      video.hidden = true;
+      button.setAttribute('aria-pressed', 'false');
+      dialog.classList.remove('sky-ar');
+      return;
+    }
+    if (!navigator.mediaDevices?.getUserMedia) {
+      status('No camera API in this browser.');
+      return;
+    }
+    try {
+      skyStream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: 'environment' } }, audio: false,
+      });
+      video.srcObject = skyStream;
+      await video.play().catch(() => {});
+      video.hidden = false;
+      dialog.classList.add('sky-ar');
+      button.setAttribute('aria-pressed', 'true');
+      status('Camera on — point at the sky.');
+    } catch {
+      status('Camera permission denied.');
+    }
+  });
+
+  // Stop everything when the dialog closes; a live camera in a hidden dialog
+  // is both a battery drain and a privacy surprise.
+  dialog.addEventListener('close', () => {
+    skyView?.stop();
+    skyStream?.getTracks().forEach((track) => track.stop());
+    skyStream = null;
+    const video = $('#sky-video');
+    if (video) video.hidden = true;
+    $('#sky-camera')?.setAttribute('aria-pressed', 'false');
+  });
+  dialog.addEventListener('click', (event) => {
+    if (!event.target.closest('[data-close]')) return;
+    dialog.close();
+  });
+}
+
+/* ══════════════════════════════════════════════════════════════════════════════
+   Keyboard navigation
+   ══════════════════════════════════════════════════════════════════════════════ */
+
+function wireKeyboard() {
+  const sections = () => $$('.chapter');
+  const jump = (index) => {
+    const list = sections();
+    const clamped = Math.max(0, Math.min(list.length - 1, index));
+    const section = list[clamped];
+    if (!section) return;
+    section.scrollIntoView({ behavior: state.motion ? 'smooth' : 'auto' });
+    // Smooth scrolling does not guarantee the scroll observer fires before the
+    // next paint, and with prefers-reduced-motion it never moves at all. Drive
+    // the chapter transition explicitly so keyboard nav is deterministic.
+    applyChapter(clamped);
+  };
+
+  addEventListener('keydown', (event) => {
+    // Never steal keys from a field, a dialog, or a modifier combo.
+    if (/input|textarea|select/i.test(document.activeElement?.tagName)) return;
+    if (document.querySelector('dialog[open]')) return;
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
+
+    const current = lastChapter >= 0 ? lastChapter : 0;
+    switch (event.key) {
+      case 'j': case 'J': case 'PageDown':
+        event.preventDefault(); jump(current + 1); break;
+      case 'k': case 'K': case 'PageUp':
+        event.preventDefault(); jump(current - 1); break;
+      case 'Home':
+        event.preventDefault(); jump(0); break;
+      case 'End':
+        event.preventDefault(); jump(sections().length - 1); break;
+      case 'Escape':
+        if (state.compare) { state.compare = false; renderCompare(); }
+        break;
+      default:
+        // Number keys jump straight to a chapter.
+        if (/^[0-9]$/.test(event.key)) {
+          const index = event.key === '0' ? 9 : Number(event.key) - 1;
+          if (index < sections().length) { event.preventDefault(); jump(index); }
+        }
+    }
   });
 }
 
@@ -1056,7 +1349,11 @@ function syncTheme() {
 // A single read-only handle for the headless harness to assert engine-level
 // invariants (shared geometry, scene state) that are invisible in the DOM.
 // Harmless in production — it is one property on window.
-globalThis.__orbital = { get stage() { return stage; }, get director() { return director; } };
+globalThis.__orbital = {
+  get stage() { return stage; },
+  get director() { return director; },
+  get sky() { return skyView; },
+};
 
 initReveal();
 init().then(() => {

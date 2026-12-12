@@ -514,6 +514,94 @@ if (mode === 'main') {
     check('a no-match filter clears the active descendant',
       !$('#palette-search').hasAttribute('aria-activedescendant'),
       $('#palette-search').getAttribute('aria-activedescendant'));
+
+    // Leave no dialog open: the keyboard-nav checks below must not be blocked
+    // by a modal, and neither should a real visitor's keys be.
+    $('#palette')?.close();
+  }
+
+  /* Interaction: Ask ORBITAL */
+  const guideOpen = $('#guide-open');
+  if (guideOpen) {
+    click(guideOpen);
+    // The panel seeds one worked example when first opened, so there should
+    // already be an answer to inspect.
+    check('guide lists a seeded answer',
+      $$('#guide-log .guide-orbital').length >= 1,
+      `${$$('#guide-log .guide-orbital').length} answers`);
+    check('guide seed answer names Mars',
+      /Mars/.test($('#guide-log')?.textContent ?? ''), $('#guide-log')?.textContent?.slice(0, 60));
+
+    // Drive a real question through the form, the same way a visitor would.
+    const guideInput = $('#guide-input');
+    const guideForm = $('#guide-form');
+    if (guideInput && guideForm) {
+      guideInput.value = 'how far is Jupiter';
+      guideForm.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+      const last = $$('#guide-log .guide-orbital').at(-1)?.textContent ?? '';
+      check('guide answers a distance question from real data',
+        /Jupiter/.test(last) && /AU/.test(last), last.slice(0, 80));
+      check('guide clears the input after asking', guideInput.value === '');
+    }
+    check('guide has suggestion chips', $$('#guide-suggest .guide-chip').length >= 4,
+      `${$$('#guide-suggest .guide-chip').length} chips`);
+    $('#guide')?.close();
+  }
+
+  /* Interaction: Sky view (AR surface) */
+  const skyOpen = $('#sky-open');
+  if (skyOpen) {
+    click(skyOpen);
+    check('sky dialog opens', $('#sky')?.hasAttribute('open'));
+    check('sky offers a sky-view canvas', Boolean($('#sky-canvas')));
+    check('sky offers a camera passthrough', Boolean($('#sky-camera')));
+    check('sky offers compass mode', $('#sky-compass')?.getAttribute('aria-pressed') === 'false');
+
+    // The view builds asynchronously (it awaits the Hipparcos catalogue), so
+    // give it real settle time and then confirm it produced geometry.
+    await settleAgain(180);
+    advanceFrames(10);
+    const skyScene = globalThis.__orbital?.sky;
+    check('sky view built a star point cloud',
+      Boolean(skyScene?.starPoints?.geometry?.attributes?.position?.count > 1000),
+      `${skyScene?.starPoints?.geometry?.attributes?.position?.count} stars`);
+    check('sky view reports a moon phase',
+      ($('#sky-moon')?.textContent ?? '').includes('%'));
+
+    // Set a location and confirm planets are positioned for it.
+    skyScene?.setObserver(51.5, -0.12);
+    check('sky view places planets for an observer',
+      Array.isArray(skyScene?.planets),
+      `${skyScene?.planets?.length} planets`);
+    $('#sky')?.close();
+  }
+
+  /* Interaction: keyboard navigation */
+  if (typeof window.scrollToChapter === 'function') {
+    window.scrollToChapter(0);
+    advanceFrames(2);
+    const before = document_.documentElement.dataset.scene;
+    const key = (k) => window.dispatchEvent(new window.KeyboardEvent('keydown', { key: k, bubbles: true }));
+    key('j');
+    settleAgain(20);
+    advanceFrames(2);
+    check('J advances to the next chapter',
+      document_.documentElement.dataset.scene !== before,
+      `${before} → ${document_.documentElement.dataset.scene}`);
+  }
+
+  /* Interaction: orrery period stepping */
+  if ($('#orrery-forward')) {
+    const dateInput = $('#orrery-date');
+    // Start from a fixed date so the assertion is deterministic.
+    dateInput.value = '2000-01-01';
+    dateInput.dispatchEvent(new window.Event('change', { bubbles: true }));
+    click($('#orrery-forward'));
+    check('stepping forward one orbit moves the date',
+      dateInput.value > '2000-01-01', dateInput.value);
+    click($('#orrery-back'));
+    check('stepping back returns to the original date',
+      dateInput.value === '2000-01-01', dateInput.value);
   }
 
   /* Interaction: article reader */

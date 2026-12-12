@@ -10,7 +10,7 @@
     "serve": "node scripts/serve.mjs",
     "icons": "node scripts/make-icons.mjs",
     "textures": "node scripts/fetch-textures.mjs",
-    "test": "node --test tests/data.test.mjs tests/build.test.mjs tests/serve.test.mjs tests/devbuild.test.mjs",
+    "test": "node --test tests/data.test.mjs tests/build.test.mjs tests/serve.test.mjs tests/devbuild.test.mjs tests/engines.test.mjs",
     "test:browser": "playwright test",
     "check": "node scripts/run.mjs check:main check:explore check:credits",
     "verify": "node scripts/run.mjs build test check:main check:explore check:credits"

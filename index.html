@@ -87,6 +87,12 @@
     </nav>
 
     <div class="topbar-actions">
+      <button id="guide-open" class="pill pill-ai" aria-haspopup="dialog" title="Ask ORBITAL">
+        <span class="ai-glyph" aria-hidden="true">✦</span><span>Ask</span>
+      </button>
+      <button id="sky-open" class="pill" aria-haspopup="dialog" title="Sky view / AR">
+        <span aria-hidden="true">◐</span><span>Sky</span>
+      </button>
       <button id="search-open" class="pill" aria-haspopup="dialog">
         <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
         <span>Search</span><kbd>⌘K</kbd>
@@ -239,7 +245,11 @@
           <div class="control-group">
             <label for="orrery-date">DATE</label>
             <input id="orrery-date" type="date" />
-            <button id="orrery-today" class="chip small">Today</button>
+            <div class="date-actions">
+              <button id="orrery-today" class="chip small">Today</button>
+              <button id="orrery-back" class="chip small" title="Back one orbital period">− orbit</button>
+              <button id="orrery-forward" class="chip small" title="Forward one orbital period">+ orbit</button>
+            </div>
           </div>
           <div class="control-group">
             <label for="orrery-speed">TIME WARP</label>
@@ -512,6 +522,54 @@
       </div>
       <figure class="reader-figure" id="article-figure"></figure>
     </div>
+  </dialog>
+
+  <!-- ── Ask ORBITAL (offline guide) ────────────────────────────────────── -->
+  <dialog id="guide" class="guide" aria-labelledby="guide-label">
+    <div class="guide-top">
+      <div>
+        <p class="eyebrow accent">✦ ORBITAL GUIDE</p>
+        <h2 id="guide-label" class="display sm">Ask the<br /><em>instrument.</em></h2>
+      </div>
+      <button data-close class="icon-btn" aria-label="Close guide">✕</button>
+    </div>
+    <p class="guide-note">Answers come from the numbers already on this page. No network, no model — every figure is in the bundle.</p>
+    <div id="guide-log" class="guide-log" role="log" aria-live="polite" aria-label="Conversation"></div>
+    <form id="guide-form" class="guide-form" autocomplete="off">
+      <label class="sr-only" for="guide-input">Your question</label>
+      <input id="guide-input" type="text" placeholder="How much would I weigh on Mars?" />
+      <button type="submit" class="btn-primary compact">Ask</button>
+    </form>
+    <div class="guide-suggest" id="guide-suggest"></div>
+  </dialog>
+
+  <!-- ── Sky view / AR ──────────────────────────────────────────────────── -->
+  <dialog id="sky" class="sky" aria-labelledby="sky-label">
+    <div class="sky-top">
+      <div>
+        <p class="eyebrow accent">SKY VIEW · AR</p>
+        <h2 id="sky-label" class="display sm">Your sky,<br /><em>right now.</em></h2>
+      </div>
+      <button data-close class="icon-btn" aria-label="Close sky view">✕</button>
+    </div>
+    <div class="sky-stage" id="sky-stage">
+      <canvas id="sky-canvas"></canvas>
+      <div class="sky-hud" id="sky-hud">
+        <p class="sky-loc">Set your location to see what is overhead.</p>
+        <p class="sky-moon" id="sky-moon">—</p>
+      </div>
+      <button id="sky-camera" class="sky-camera-btn" type="button" aria-pressed="false">
+        <span aria-hidden="true">◉</span> Use camera
+      </button>
+      <video id="sky-video" playsinline muted hidden></video>
+    </div>
+    <div class="sky-controls">
+      <button id="sky-locate" class="chip">Use my location</button>
+      <button id="sky-compass" class="chip" aria-pressed="false">Compass mode</button>
+      <span class="sky-status" id="sky-status" role="status">—</span>
+    </div>
+    <p class="guide-note">Real star positions from Hipparcos and live planet positions from the same orbital model as the orrery.
+      AR uses your camera and orientation sensors where the browser allows it; otherwise drag to look around.</p>
   </dialog>
 
   <noscript>

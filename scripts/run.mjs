@@ -17,7 +17,7 @@ const TASKS = {
   'build': [process.execPath, ['scripts/build.mjs']],
   'build:dev': [process.execPath, ['scripts/build.mjs', '--dev']],
   'serve': [process.execPath, ['scripts/serve.mjs']],
-  'test': [process.execPath, ['--test', 'tests/data.test.mjs', 'tests/build.test.mjs', 'tests/serve.test.mjs', 'tests/devbuild.test.mjs']],
+  'test': [process.execPath, ['--test', 'tests/data.test.mjs', 'tests/build.test.mjs', 'tests/serve.test.mjs', 'tests/devbuild.test.mjs', 'tests/engines.test.mjs']],
   'check:main': [process.execPath, ['scripts/check.mjs', 'main']],
   'check:explore': [process.execPath, ['scripts/check.mjs', 'explore']],
   'check:credits': [process.execPath, ['scripts/check.mjs', 'credits']],
