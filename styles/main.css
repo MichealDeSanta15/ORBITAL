@@ -248,11 +248,17 @@ h4 { font-family: var(--display); font-weight: 500; letter-spacing: -0.02em; }
   transition: opacity 0.9s var(--ease), visibility 0.9s;
 }
 .boot.done { opacity: 0; visibility: hidden; pointer-events: none; }
+/* Without scripts nothing ever removes the overlay, so it must not exist. The
+   page below is plain readable HTML and the reveal animation is gated on .js,
+   which the bundle adds — so no-JS visitors get the whole story, no fade-ins. */
+.no-js .boot { display: none; }
+/* Telemetry is computed at runtime; without JS it would be three em-dashes. */
+.no-js .hero-meta { display: none; }
 .boot-inner { width: min(460px, 82vw); text-align: left; }
 .boot-mark { color: var(--solar); margin-bottom: 28px; animation: spin 22s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .boot-eyebrow { font-family: var(--mono); font-size: 10px; letter-spacing: 0.24em; color: var(--dim); margin-bottom: 16px; }
-.boot-title { font-family: var(--display); font-weight: 400; font-size: clamp(28px, 4vw, 40px); line-height: 1.05; letter-spacing: -0.04em; margin-bottom: 26px; }
+.boot-title { font-family: var(--display); font-weight: 400; font-size: clamp(28px, 4vw, 40px); line-height: 1.05; letter-spacing: -0.04em; margin: 0 0 26px; }
 .boot-log {
   font-family: var(--mono); font-size: 10.5px; line-height: 1.9; color: var(--dim);
   min-height: 84px; margin-bottom: 20px; letter-spacing: 0.03em;

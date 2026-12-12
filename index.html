@@ -21,6 +21,24 @@
   <link rel="preload" as="image" href="./assets/textures/earth_day.jpg" />
   <link rel="preload" as="image" href="./assets/textures/earth_clouds.jpg" />
   <link rel="stylesheet" href="./styles/main.css" />
+  <!-- Synchronous by necessity: it runs before first paint, so neither the boot
+       overlay nor the reveal animations can flash. `js` gates the fade-ins and
+       is what tells CSS that a scripted visitor is present; `no-js` survives
+       only when scripting is off, and it hides the overlay entirely. -->
+  <script>
+    document.documentElement.classList.remove('no-js');
+    document.documentElement.classList.add('js');
+    // If the bundle never finishes (dead chunk, blocked CDN), do not leave the
+    // visitor staring at a splash screen forever — show the story instead.
+    window.setTimeout(function () {
+      if (document.body && !document.body.classList.contains('booted')) {
+        var boot = document.getElementById('boot');
+        if (boot) boot.remove();
+        document.documentElement.classList.remove('js');
+        document.body.classList.add('booted');
+      }
+    }, 12000);
+  </script>
 </head>
 
 <body>
@@ -38,7 +56,7 @@
         </svg>
       </div>
       <p class="boot-eyebrow">ORBITAL / DEEP FIELD CONSOLE</p>
-      <h1 class="boot-title">Calibrating<br />the instrument.</h1>
+      <p class="boot-title">Calibrating<br />the instrument.</p>
       <div class="boot-log" id="boot-log" aria-hidden="true"></div>
       <div class="boot-bar"><span id="boot-progress"></span></div>
       <p class="boot-status" id="boot-status">Acquiring star catalogue…</p>
