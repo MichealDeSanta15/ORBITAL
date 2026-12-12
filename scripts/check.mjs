@@ -527,6 +527,38 @@ if (mode === 'main') {
     check('the next perihelion is a date, not the current date',
       /[A-Za-z]{3}/.test($('#orrery-perihelion')?.textContent ?? ''),
       `${perihelionBefore} → ${$('#orrery-perihelion')?.textContent}`);
+
+    /* Every remaining chapter must build and tick without throwing. Each one
+       constructs geometry, loads textures and compiles shaders; this is the
+       only place that path is exercised. */
+    const chapterCount = $$('.chapter').length;
+    const sceneErrorsBefore = problems.length;
+    const activated = new Set();
+
+    for (let index = 0; index < chapterCount; index++) {
+      const expectedScene = $$('.chapter')[index].dataset.scene;
+      window.scrollToChapter(index);
+      advanceFrames(4);
+      // Scenes build asynchronously (star catalogue import, texture decode), so
+      // wait until the director reports this chapter's scene as active before
+      // ticking it — otherwise later chapters are never actually constructed.
+      for (let wait = 0; wait < 25; wait++) {
+        await settleAgain(20);
+        advanceFrames(2);
+        const now = document_.documentElement.dataset.scene;
+        if (now === expectedScene) { activated.add(now); break; }
+      }
+      advanceFrames(30);
+    }
+
+    const declaredScenes = new Set($$('.chapter').map((section) => section.dataset.scene));
+    check('every declared scene was built and activated',
+      [...declaredScenes].every((name) => activated.has(name)),
+      `${activated.size}/${declaredScenes.size}: ${[...declaredScenes].filter((n) => !activated.has(n)).join(', ')}`);
+
+    check('every chapter builds and animates without errors',
+      problems.length === sceneErrorsBefore,
+      problems.slice(sceneErrorsBefore).join(' | '));
   }
 
   /* Interaction: audio toggle does not throw */

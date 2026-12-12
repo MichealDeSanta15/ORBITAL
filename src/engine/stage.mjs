@@ -682,7 +682,15 @@ export class Stage {
         this._fpsAccum = 0; this._fpsFrames = 0;
       }
 
-      for (const cb of this.frameCallbacks) cb(this.time, delta);
+      // A single misbehaving scene must not take the whole site down with it.
+      // Isolate each frame callback, log once, and keep rendering.
+      for (const cb of this.frameCallbacks) {
+        try {
+          cb(this.time, delta);
+        } catch (error) {
+          this._reportFrameError(error);
+        }
+      }
 
       this.gradePass.uniforms.uTime.value = this.time;
       if (this.lensPass) this.lensPass.uniforms.uTime.value = this.time;
@@ -691,6 +699,19 @@ export class Stage {
       catch { this.stop(); this.onFailure?.(); }
     };
     this._raf = requestAnimationFrame(loop);
+  }
+
+  /**
+   * Frame callbacks are user code (scene updates, DOM projection). If one
+   * throws, the loop would otherwise die silently and the page would freeze
+   * on its last frame. Log the first few distinct messages and carry on.
+   */
+  _reportFrameError(error) {
+    this._frameErrors ??= new Set();
+    const message = error?.message ?? String(error);
+    if (this._frameErrors.has(message) || this._frameErrors.size >= 5) return;
+    this._frameErrors.add(message);
+    console.error('ORBITAL: a frame callback failed —', error);
   }
 
   stop() {

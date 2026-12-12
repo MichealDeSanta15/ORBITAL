@@ -1034,13 +1034,27 @@ export class SceneDirector {
       if (next.root) next.root.visible = true;
       this.active = next;
       this.activeName = name;
-      // Prime the scene so the first frame is not a pop.
-      next.update(0, 0.016);
+      // Prime the scene so the first frame is not a pop. A scene that throws
+      // here is broken but must not take the director (and the page) down.
+      try {
+        next.update(0, 0.016);
+      } catch (error) {
+        console.error(`ORBITAL: scene "${name}" failed its first frame`, error);
+        this.failed ??= new Set();
+        this.failed.add(name);
+      }
       // Let the controller attach live readouts to a scene that may have been
       // built lazily, long after its controls were wired.
       this.onScene?.(name, next);
       previous?.exit?.();
       this.dispatchFocus();
+    } catch (error) {
+      // A scene that cannot even be constructed still leaves the chapter's
+      // text on screen — that is the whole point of the fallback design.
+      console.error(`ORBITAL: scene "${name}" could not be built`, error);
+      this.failed ??= new Set();
+      this.failed.add(name);
+      this.activeName = name;
     } finally {
       this.building.delete(name);
     }
@@ -1066,8 +1080,17 @@ export class SceneDirector {
   }
 
   update(time, delta) {
-    // Only the active scene animates; others sit frozen off-screen.
-    this.active?.update?.(time, delta);
+    // Only the active scene animates; others sit frozen off-screen. Failures
+    // are already isolated by the stage's frame loop, but swallowing them here
+    // keeps the director state coherent if it is ticked directly.
+    try {
+      this.active?.update?.(time, delta);
+    } catch (error) {
+      if (this.activeName && !this.failed?.has(this.activeName)) {
+        console.error(`ORBITAL: scene "${this.activeName}" threw during update`, error);
+        (this.failed ??= new Set()).add(this.activeName);
+      }
+    }
   }
 
   resize() { /* scenes read camera on demand */ }
