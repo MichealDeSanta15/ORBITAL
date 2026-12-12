@@ -22,6 +22,21 @@ function drift(object, time, amount = 0.02, speed = 0.15) {
   object.rotation.z = Math.sin(time * speed * 0.7) * amount * 0.06;
 }
 
+/**
+ * Release a subtree's GPU resources.
+ *
+ * Textures are deliberately left alone: TextureLibrary caches them by file and
+ * shares them across scenes, so disposing one would blank that map everywhere
+ * else it appears.
+ */
+function disposeSubtree(root) {
+  root.traverse((object) => {
+    object.geometry?.dispose?.();
+    if (Array.isArray(object.material)) object.material.forEach((m) => m.dispose?.());
+    else object.material?.dispose?.();
+  });
+}
+
 /** Add and return a wrapper group. */
 function layer(parent, name) {
   const group = new THREE.Group();
@@ -178,7 +193,11 @@ export class AtlasScene {
     if (this.current?.id === id) return;
     if (this.current) {
       this.root.remove(this.current.group);
-      this.current.group.traverse((o) => { o.geometry?.dispose?.(); });
+      // Dispose geometries AND materials. Only geometry was released before,
+      // so every world you clicked left its albedo, atmosphere, night-lights
+      // and cloud shaders on the GPU — 25 bodies' worth of shader programs by
+      // the end of a browse.
+      disposeSubtree(this.current.group);
     }
     const body = bodies[id] ?? bodies.earth;
     const radius = 2.55;

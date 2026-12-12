@@ -533,6 +533,42 @@ if (mode === 'main') {
     $('#palette')?.close();
   }
 
+  /* Interaction: atlas material lifecycle (Phase-0 leak regression) */
+  {
+    // AtlasScene.load used to dispose only geometry, leaving every world's
+    // materials — albedo, atmosphere, night lights, clouds — allocated for the
+    // life of the page. Drive load() directly so this tests the disposal path
+    // rather than whether the director happens to have activated the scene.
+    // The atlas scene is built lazily when its chapter activates.
+    window.scrollToChapter(2);
+    for (let wait = 0; wait < 30; wait++) {
+      await settleAgain(40);
+      advanceFrames(2);
+      if (globalThis.__orbital?.director?.scenes?.atlas) break;
+    }
+
+    const atlasScene = globalThis.__orbital?.director?.scenes?.atlas;
+    if (!atlasScene) {
+      check('switching worlds releases their materials', false, 'atlas scene was never built');
+    } else {
+      const THREE = await import('three');
+      let disposed = 0;
+      const originalDispose = THREE.Material.prototype.dispose;
+      THREE.Material.prototype.dispose = function patchedDispose(...args) {
+        disposed += 1;
+        return originalDispose.apply(this, args);
+      };
+
+      const ids = ['mars', 'jupiter', 'saturn', 'moon', 'neptune', 'earth'];
+      for (const id of ids) atlasScene.load(id);
+      THREE.Material.prototype.dispose = originalDispose;
+
+      check('switching worlds releases their materials',
+        disposed >= ids.length,
+        `${disposed} materials disposed across ${ids.length} loads`);
+    }
+  }
+
   /* Interaction: Ask ORBITAL */
   const guideOpen = $('#guide-open');
   if (guideOpen) {
