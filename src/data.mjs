@@ -502,11 +502,13 @@ export const chapters = [
   { id: 'atlas', n: '03', label: 'Planetary atlas', scene: 'atlas', title: 'NOT ALL WORLDS' },
   { id: 'orrery', n: '04', label: 'The orrery', scene: 'orrery', title: 'THE MACHINERY OF HEAVEN' },
   { id: 'nursery', n: '05', label: 'Stellar nursery', scene: 'nebula', title: 'STILL BECOMING' },
-  { id: 'horizon', n: '06', label: 'Event horizon', scene: 'horizon', title: 'LIGHT HAS LIMITS' },
-  { id: 'ocean', n: '07', label: 'Cosmic ocean', scene: 'galaxies', title: 'YOU ARE HERE' },
-  { id: 'ladder', n: '08', label: 'The scale ladder', scene: 'ladder', title: 'HOW FAR IS FAR' },
-  { id: 'missions', n: '09', label: 'Our messengers', scene: 'missions', title: 'BUILT TO GO FURTHER' },
-  { id: 'beyond', n: '10', label: 'Beyond', scene: 'beyond', title: 'DREAM INFINITE' },
+  { id: 'core', n: '06', label: 'Inside the cloud', scene: 'core', title: 'WHAT A STAR IS MADE OF' },
+  { id: 'horizon', n: '07', label: 'Event horizon', scene: 'horizon', title: 'LIGHT HAS LIMITS' },
+  { id: 'interior', n: '08', label: 'Past the horizon', scene: 'interior', title: 'NO WAY BACK' },
+  { id: 'ocean', n: '09', label: 'Cosmic ocean', scene: 'galaxies', title: 'YOU ARE HERE' },
+  { id: 'ladder', n: '10', label: 'The scale ladder', scene: 'ladder', title: 'HOW FAR IS FAR' },
+  { id: 'missions', n: '11', label: 'Our messengers', scene: 'missions', title: 'BUILT TO GO FURTHER' },
+  { id: 'beyond', n: '12', label: 'Beyond', scene: 'beyond', title: 'DREAM INFINITE' },
 ];
 
 /* ─── Deep field annotations ──────────────────────────────────────────────── */

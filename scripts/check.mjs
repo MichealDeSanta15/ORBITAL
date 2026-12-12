@@ -332,10 +332,28 @@ globalThis.clearTimeout = global.clearTimeout;
 globalThis.setInterval = global.setInterval;
 globalThis.clearInterval = global.clearInterval;
 globalThis.AudioContext = class {
-  constructor() { this.currentTime = 0; this.destination = {}; this.state = 'running'; }
+  constructor() {
+    this.currentTime = 0;
+    this.destination = { connect() {} };
+    this.state = 'running';
+  }
   createGain() { return { gain: { value: 0, setTargetAtTime() {} }, connect: (node) => node }; }
-  createOscillator() { return { frequency: { value: 0, setTargetAtTime() {} }, type: '', connect: (node) => node, start() {} }; }
+  createOscillator() {
+    return {
+      frequency: { value: 0, setTargetAtTime() {} },
+      detune: { value: 0 },
+      type: '', connect: (node) => node, start() {}, stop() {},
+    };
+  }
   createBiquadFilter() { return { frequency: { value: 0 }, Q: { value: 0 }, type: '', connect: (node) => node }; }
+  createDelay() { return { delayTime: { value: 0 }, connect: (node) => node }; }
+  createAnalyser() {
+    return {
+      fftSize: 256,
+      connect: (node) => node,
+      getFloatTimeDomainData(buffer) { buffer.fill(0); },
+    };
+  }
   resume() { return Promise.resolve(); }
   suspend() { return Promise.resolve(); }
 };
@@ -405,7 +423,7 @@ if (mode === 'main') {
   check('app marked the document as JS-enabled',
     document_.documentElement.classList.contains('js'));
 
-  check('chapter rail was populated', $$('#rail-list button').length === 10,
+  check('chapter rail was populated', $$('#rail-list button').length === 12,
     `${$$('#rail-list button').length} buttons`);
 
   check('atlas index lists every body', $$('#atlas-groups button[data-body]').length >= 24,
@@ -823,6 +841,15 @@ if (mode === 'main') {
       starGeometries.size === 1,
       `${starGeometries.size} distinct geometries across the scenes that were built`);
 
+    // The two new chapters must actually construct, not just be declared: a
+    // scene that throws is caught and recorded rather than crashing the page,
+    // so a "built" assertion alone would not prove it works.
+    for (const name of ['core', 'interior']) {
+      check(`the ${name} scene built without failing`,
+        !(globalThis.__orbital?.director?.failed?.has?.(name)),
+        [...(globalThis.__orbital?.director?.failed ?? [])].join(', ') || 'none');
+    }
+
     check('the Voyager strip shows a live distance',
     Number($('#voyager-au')?.textContent) > 100,
     `${$('#voyager-au')?.textContent} AU · ${$('#voyager-light')?.textContent}`);
@@ -838,6 +865,16 @@ if (mode === 'main') {
     click(soundButton);
     await settleAgain(60);
     check('sound toggle runs without throwing', problems.length === 0, problems.join('; '));
+    // The drone used to build at 27–62 Hz with a combined gain near 0.02 — it
+    // ran, but nobody could hear it. Assert the graph is actually built.
+    check('sound builds an audio graph',
+      Boolean(globalThis.__orbital?.ambience?.ctx),
+      'no AudioContext');
+    check('sound is on after the toggle',
+      globalThis.__orbital?.ambience?.on === true);
+    check('sound has voices to retune',
+      (globalThis.__orbital?.ambience?.voices?.length ?? 0) >= 3,
+      `${globalThis.__orbital?.ambience?.voices?.length} voices`);
   }
 } else if (mode === 'credits') {
   /* ── Credits page ────────────────────────────────────────────────────── */

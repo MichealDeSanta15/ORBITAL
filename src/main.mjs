@@ -973,40 +973,94 @@ function openArticle(key) {
    Audio — a slow, drifting drone that shifts per chapter
    ══════════════════════════════════════════════════════════════════════════════ */
 
+/**
+ * Ambient drone.
+ *
+ * The previous version was technically running but inaudible: three sines at
+ * 27–62 Hz through a 900 Hz low-pass at a combined gain near 0.02. That is
+ * below the usable range of most laptop speakers and too quiet to hear even
+ * where it is not. This version sits in a musical register (A2–A4), uses a
+ * detuned pair per voice for movement, and adds a feedback delay so it reads as
+ * a space rather than a test tone.
+ */
 class Ambience {
-  constructor() { this.ctx = null; this.master = null; this.voices = []; this.on = false; }
+  constructor() {
+    this.ctx = null;
+    this.master = null;
+    this.voices = [];
+    this.on = false;
+    this.analyser = null;
+    this.level = 0.5;
+  }
 
   async init() {
     const Ctx = window.AudioContext || window.webkitAudioContext;
     if (!Ctx) throw new Error('no web audio');
     this.ctx = new Ctx();
+
     this.master = this.ctx.createGain();
     this.master.gain.value = 0;
     this.master.connect(this.ctx.destination);
 
-    // A gentle low-pass so sines never sound harsh.
+    // An analyser purely so the level can be verified; it is not in the path.
+    this.analyser = this.ctx.createAnalyser();
+    this.analyser.fftSize = 256;
+    this.master.connect(this.analyser);
+
+    // A short feedback delay gives the drone a sense of room.
+    const delay = this.ctx.createDelay(1.0);
+    delay.delayTime.value = 0.43;
+    const feedback = this.ctx.createGain();
+    feedback.gain.value = 0.34;
+    delay.connect(feedback);
+    feedback.connect(delay);
+    delay.connect(this.master);
+
     this.filter = this.ctx.createBiquadFilter();
     this.filter.type = 'lowpass';
-    this.filter.frequency.value = 900;
-    this.filter.Q.value = 0.4;
+    this.filter.frequency.value = 1500;
+    this.filter.Q.value = 0.5;
     this.filter.connect(this.master);
+    this.filter.connect(delay);
 
-    const freqs = [55, 82.41, 123.47];
-    for (const f of freqs) {
-      const osc = this.ctx.createOscillator();
-      osc.type = 'sine';
-      osc.frequency.value = f;
+    // A2 / E3 / A3 — an open fifth, which beats a bare octave for a pad.
+    const roots = [110, 164.81, 220];
+    for (const root of roots) {
       const gain = this.ctx.createGain();
-      gain.gain.value = 0.012;
-      osc.connect(gain).connect(this.filter);
-      osc.start();
-      this.voices.push({ osc, gain });
+      gain.gain.value = 0.055;
+      gain.connect(this.filter);
+
+      // Two oscillators a few cents apart; the beating is what stops it
+      // sounding like a held test tone.
+      const oscillators = [];
+      for (const detune of [-6, 6]) {
+        const osc = this.ctx.createOscillator();
+        osc.type = detune < 0 ? 'sine' : 'triangle';
+        osc.frequency.value = root;
+        osc.detune.value = detune;
+        const trim = this.ctx.createGain();
+        trim.gain.value = detune < 0 ? 1 : 0.35;
+        osc.connect(trim).connect(gain);
+        osc.start();
+        oscillators.push(osc);
+      }
+      this.voices.push({ gain, root, oscillators });
     }
-    // Slow LFO on the filter for a breathing quality.
+
+    // Slow amplitude swell, so the pad breathes rather than sits flat.
+    const swell = this.ctx.createOscillator();
+    swell.frequency.value = 0.06;
+    const swellDepth = this.ctx.createGain();
+    swellDepth.gain.value = 0.018;
+    swell.connect(swellDepth);
+    swellDepth.connect(this.master.gain);
+    swell.start();
+
+    // And a slow sweep of the filter cutoff.
     const lfo = this.ctx.createOscillator();
-    lfo.frequency.value = 0.055;
+    lfo.frequency.value = 0.045;
     const lfoGain = this.ctx.createGain();
-    lfoGain.gain.value = 260;
+    lfoGain.gain.value = 420;
     lfo.connect(lfoGain).connect(this.filter.frequency);
     lfo.start();
   }
@@ -1014,25 +1068,51 @@ class Ambience {
   async toggle() {
     if (!this.ctx) await this.init();
     this.on = !this.on;
-    if (this.on) { await this.ctx.resume(); this.master.gain.setTargetAtTime(0.55, this.ctx.currentTime, 1.4); }
-    else this.master.gain.setTargetAtTime(0, this.ctx.currentTime, 0.5);
+    if (this.on) {
+      // A context created without a gesture starts suspended.
+      if (this.ctx.state === 'suspended') await this.ctx.resume();
+      this.master.gain.setTargetAtTime(this.level * 0.55, this.ctx.currentTime, 1.2);
+    } else {
+      this.master.gain.setTargetAtTime(0, this.ctx.currentTime, 0.45);
+    }
     return this.on;
   }
 
+  /** Root note per chapter, transposed from a shared register. */
   theme(scene) {
     if (!this.ctx || !this.on) return;
     const roots = {
-      origin: 55, departure: 65.41, atlas: 73.42, orrery: 61.74, nebula: 110,
-      horizon: 41.2, galaxies: 82.41, ladder: 92.5, missions: 98, beyond: 55,
+      origin: 110, departure: 98, atlas: 123.47, orrery: 103.83, nebula: 146.83,
+      horizon: 82.41, galaxies: 130.81, ladder: 116.54, missions: 138.59, beyond: 110,
     };
-    const root = roots[scene] ?? 55;
-    const ratios = [1, 1.5, 2.25];
+    const root = roots[scene] ?? 110;
+    const ratios = [1, 1.5, 2];
     this.voices.forEach((voice, i) => {
-      voice.osc.frequency.setTargetAtTime(root * ratios[i] / 2, this.ctx.currentTime, 3);
+      voice.gain.gain.setTargetAtTime(0.055, this.ctx.currentTime, 0.4);
+      // Retune each voice's oscillators through the gain's parent chain.
+      voice.root = root * ratios[i];
+      voice.oscillators?.forEach((osc) => osc.frequency.setTargetAtTime(voice.root, this.ctx.currentTime, 2.5));
     });
+    this.rootFrequency = root;
   }
 
-  suspend() { this.ctx?.suspend?.(); }
+  /** Peak amplitude in the last analysis window — used by the test harness. */
+  peakLevel() {
+    if (!this.analyser) return 0;
+    const data = new Float32Array(this.analyser.fftSize);
+    this.analyser.getFloatTimeDomainData(data);
+    let peak = 0;
+    for (const v of data) peak = Math.max(peak, Math.abs(v));
+    return peak;
+  }
+
+  suspend() {
+    if (this.ctx?.state === 'running') this.ctx.suspend();
+  }
+
+  resume() {
+    if (this.on && this.ctx?.state === 'suspended') this.ctx.resume();
+  }
 }
 
 const ambience = new Ambience();
@@ -1143,7 +1223,7 @@ function wireAll() {
     // this, and the story page was quietly rendering at 60 fps behind a hidden
     // window, which drains the battery and shows up as a stutter on return.
     if (document.hidden) { ambience.suspend(); stage?.stop(); }
-    else stage?.start();
+    else { stage?.start(); ambience.resume(); }
   });
 
   // Article triggers (delegated so new cards work too)
@@ -1718,6 +1798,7 @@ globalThis.__orbital = {
   get stage() { return stage; },
   get director() { return director; },
   get sky() { return skyView; },
+  get ambience() { return ambience; },
 };
 
 initReveal();

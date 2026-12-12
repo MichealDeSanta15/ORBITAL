@@ -37,6 +37,33 @@ function disposeSubtree(root) {
   });
 }
 
+/**
+ * A soft radial puff, generated on a canvas.
+ *
+ * Sprites need a map, and shipping a PNG for it would add weight for something
+ * this trivial. A 128px radial gradient is a few lines, generated once per page.
+ */
+let puffTextureCache = null;
+function makePuffTexture() {
+  if (puffTextureCache) return puffTextureCache;
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  const gradient = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+  gradient.addColorStop(0, 'rgba(255,255,255,0.9)');
+  gradient.addColorStop(0.35, 'rgba(255,255,255,0.32)');
+  gradient.addColorStop(0.7, 'rgba(255,255,255,0.06)');
+  gradient.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, size, size);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  puffTextureCache = texture;
+  return texture;
+}
+
 /** Add and return a wrapper group. */
 function layer(parent, name) {
   const group = new THREE.Group();
@@ -576,6 +603,102 @@ export class NebulaScene {
   dispose() { this.stage.scene.remove(this.root); }
 }
 
+/* ────────────────────────────── NEBULA CORE ──────────────────────────────── */
+
+/**
+ * Inside the cloud.
+ *
+ * The nursery chapter looks at a nebula from outside. This one puts the camera
+ * among the gas: a cylinder of volumetric noise wrapping the view, god-rays
+ * from the proto-stars, and dark dust lanes crossing the frame. The shell
+ * technique is reused, but at this distance the parallax between them is the
+ * whole effect rather than a trick.
+ */
+export class CoreScene {
+  constructor(stage) { this.stage = stage; }
+
+  async enter() {
+    const { stage } = this;
+    this.root = layer(stage.scene, 'nebula-core');
+    this.starfield = await stage.createStarField({ scale: 500, brightness: 0.9 });
+    this.root.add(this.starfield);
+
+    // Gas puffs rather than an enclosing cylinder.
+    //
+    // A cylinder around the camera covers every pixel, so any brightness at all
+    // summed to a flat white wash, and additive blending gives no way to carve
+    // structure back out. Discrete puffs read as "inside a cloud" through
+    // parallax between them, and the gaps between them keep the frame dark.
+    const puffTexture = makePuffTexture();
+    this.puffs = [];
+    const palette = [0x7b3fb0, 0x2f6fa8, 0xc2598a, 0xff9a5c];
+    for (let i = 0; i < 46; i++) {
+      const material = new THREE.SpriteMaterial({
+        map: puffTexture,
+        color: palette[i % palette.length],
+        transparent: true, opacity: 0, depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      });
+      const puff = new THREE.Sprite(material);
+      const angle = Math.random() * Math.PI * 2;
+      const radius = 2 + Math.random() * 12;
+      puff.position.set(
+        Math.cos(angle) * radius,
+        (Math.random() - 0.5) * 12,
+        -Math.random() * 40 + 4,
+      );
+      const scale = 3 + Math.random() * 9;
+      puff.scale.set(scale, scale * (0.7 + Math.random() * 0.5), 1);
+      puff.userData.baseOpacity = 0.05 + Math.random() * 0.1;
+      puff.userData.phase = Math.random() * Math.PI * 2;
+      this.root.add(puff);
+      this.puffs.push(puff);
+    }
+
+    // A hot core, bright enough to bloom.
+    this.core = new THREE.Mesh(
+      new THREE.SphereGeometry(0.75, 32, 32),
+      new THREE.MeshBasicMaterial({ color: 0xfff0d0 }),
+    );
+    this.core.position.set(0, 0, -14);
+    this.root.add(this.core);
+
+    stage.setSunDirection(1, 0.3, 0);
+    stage.camera.position.set(0, 0, 3.2);
+    stage.gradePass.uniforms.uVignette.value = 1.25;
+    this.introT = 0;
+  }
+
+  update(time, delta) {
+    this.introT = Math.min(1, (this.introT ?? 0) + delta * 0.7);
+    const o = easeInOut(this.introT);
+
+    for (const puff of this.puffs ?? []) {
+      puff.material.opacity = o * puff.userData.baseOpacity
+        * (0.7 + 0.3 * Math.sin(time * 0.5 + puff.userData.phase));
+    }
+
+    // Drift through the cloud: slow forward motion plus a gentle roll, which is
+    // what sells "inside" rather than "beside".
+    const stage = this.stage;
+    stage.camera.position.z -= delta * 0.7;
+    stage.camera.rotation.z = Math.sin(time * 0.06) * 0.1;
+    stage.camera.position.y = Math.sin(time * 0.11) * 0.3;
+    if (stage.camera.position.z < -30) stage.camera.position.z = 18;
+
+    this.core.material.color.setRGB(1, 0.9 + Math.sin(time * 1.4) * 0.05, 0.78);
+    this.core.scale.setScalar(1 + Math.sin(time * 1.4) * 0.06);
+    this.starfield.rotation.y = time * 0.0011;
+  }
+
+  exit() {
+    this.root.visible = false;
+    this.stage.camera.rotation.z = 0;
+  }
+
+  dispose() { this.stage.scene.remove(this.root); }
+}
+
 /* ─────────────────────────────── HORIZON ─────────────────────────────────── */
 
 /**
@@ -595,14 +718,14 @@ export class HorizonScene {
       new THREE.SphereGeometry(1, 64, 32),
       new THREE.MeshBasicMaterial({ color: 0x000000 }),
     );
-    shadow.position.set(1.6, 0, 0);
+    shadow.position.set(3.1, 0, 0);
     this.root.add(shadow);
     this.shadow = shadow;
 
     // An accretion glow that sits behind the lensing pass, so the pass bends it.
     const glow = new THREE.Mesh(
       new THREE.TorusGeometry(1.9, 0.55, 24, 160),
-      new THREE.MeshBasicMaterial({ color: 0xff7a3c, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false }),
+      new THREE.MeshBasicMaterial({ color: 0xff8a4c, transparent: true, opacity: 0.1, blending: THREE.AdditiveBlending, depthWrite: false }),
     );
     glow.rotation.x = Math.PI / 2.35;
     glow.position.copy(shadow.position);
@@ -610,9 +733,9 @@ export class HorizonScene {
     this.glow = glow;
 
     stage.setSunDirection(-1, 0.1, 0.2);
-    stage.camera.position.set(0, 0, 9);
-    stage.focusAt = new THREE.Vector3(1.6, 0, 0);
-    stage.enableLensing({ x: 0.16, y: 0 }, 0.155);
+    stage.camera.position.set(0, 0, 11);
+    stage.focusAt = new THREE.Vector3(3.1, 0, 0);
+    stage.enableLensing({ x: 0.34, y: 0 }, 0.14);
     this.introT = 0;
   }
 
@@ -629,13 +752,169 @@ export class HorizonScene {
       lens.uniforms.uAspect.value = stage.camera.aspect;
     }
     this.glow.rotation.z += delta * 0.35;
-    this.glow.material.opacity = 0.10 + 0.05 * Math.sin(time * 1.2);
+    this.glow.material.opacity = 0.07 + 0.035 * Math.sin(time * 1.2);
     this.shadow.rotation.y += delta * 0.1;
     this.starfield.rotation.y = time * 0.0009;
   }
 
   exit() { this.root.visible = false; this.stage.disableLensing(); }
   dispose() { this.stage.disableLensing(); this.stage.scene.remove(this.root); }
+}
+
+/* ────────────────────────────── BLACK HOLE INTERIOR ──────────────────────── */
+
+/**
+ * Past the event horizon.
+ *
+ * Physically this is where the model stops: there is no "view" from inside a
+ * black hole that can reach us, because nothing escapes. What is rendered here
+ * is the well-known *infalling* picture — the sky compressed into a shrinking
+ * disc overhead while light from the rest of the universe is blueshifted into a
+ * ring. It is labelled as an illustration in the copy, not as an observation.
+ *
+ * The effect: a tunnel of stretched star trails converging on a point, with a
+ * bright ring at the far end and the frame pulling inward.
+ */
+export class InteriorScene {
+  constructor(stage) { this.stage = stage; }
+
+  async enter() {
+    const { stage } = this;
+    this.root = layer(stage.scene, 'interior');
+
+    // The tunnel: an open cylinder seen from inside, shaded with radial streaks
+    // that flow toward the far end.
+    const tunnelMaterial = new THREE.ShaderMaterial({
+      uniforms: {
+        uTime: { value: 0 },
+        uOpacity: { value: 0 },
+        uSpeed: { value: 1 },
+      },
+      vertexShader: /* glsl */`
+        varying vec2 vUv;
+        varying vec3 vPos;
+        void main() {
+          vUv = uv; vPos = position;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }`,
+      fragmentShader: /* glsl */`
+        varying vec2 vUv;
+        varying vec3 vPos;
+        uniform float uTime; uniform float uOpacity; uniform float uSpeed;
+
+        float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+
+        void main() {
+          // Angle around the tunnel and depth along it.
+          float angle = atan(vPos.z, vPos.x) / 6.2831853 + 0.5;
+          float depth = vUv.y;
+
+          // Streaks: thin in angle, long in depth, scrolling toward the viewer.
+          // Fine radial streaks, not wide bands: 220 divisions at this radius
+          // reads as light being dragged past, where 90 read as dashes.
+          float streak = pow(abs(sin(angle * 220.0 + hash(vec2(floor(depth * 90.0), 0.0)) * 6.28)), 30.0);
+          // A travelling highlight *on top of* a continuous line: using the
+          // band alone made every streak a disconnected dash.
+          float flow = fract(depth * 3.0 + uTime * 0.45 * uSpeed);
+          float pulse = smoothstep(0.0, 0.5, flow) * (1.0 - smoothstep(0.5, 1.0, flow));
+          float light = streak * (0.3 + 0.7 * pulse);
+
+          // Blueshift toward the far end: the centre is hotter and brighter.
+          vec3 near = vec3(1.0, 0.62, 0.28);
+          vec3 far  = vec3(0.55, 0.75, 1.0);
+          vec3 col = mix(near, far, smoothstep(0.0, 0.85, depth));
+
+          // Vignette the walls so the tunnel mouth stays the focus.
+          float edge = smoothstep(0.0, 0.3, depth);
+          gl_FragColor = vec4(col * light * 0.75, light * uOpacity * edge);
+        }`,
+      transparent: true, depthWrite: false, side: THREE.BackSide,
+      blending: THREE.AdditiveBlending,
+    });
+
+    this.tunnel = new THREE.Mesh(new THREE.CylinderGeometry(7, 2.2, 60, 96, 1, true), tunnelMaterial);
+    this.tunnel.rotation.x = Math.PI / 2;
+    this.tunnel.position.z = -26;
+    this.root.add(this.tunnel);
+
+    // The far mouth: the last of the sky, collapsed to a bright ring.
+    this.mouth = new THREE.Mesh(
+      new THREE.RingGeometry(1.15, 1.55, 96),
+      new THREE.MeshBasicMaterial({
+        color: 0xbfe0ff, transparent: true, opacity: 0,
+        blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false,
+      }),
+    );
+    this.mouth.position.z = -33;
+    this.root.add(this.mouth);
+
+    // A dim singularity at the vanishing point.
+    this.singularity = new THREE.Mesh(
+      new THREE.SphereGeometry(0.9, 32, 32),
+      new THREE.MeshBasicMaterial({ color: 0x000000 }),
+    );
+    this.singularity.position.z = -34.5;
+    this.root.add(this.singularity);
+
+    // Free-falling motes, stretched into radial lines by speed.
+    const moteGeometry = new THREE.BufferGeometry();
+    const count = 420;
+    const positions = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const radius = 1.2 + Math.random() * 5.5;
+      positions[i * 3] = Math.cos(angle) * radius;
+      positions[i * 3 + 1] = Math.sin(angle) * radius;
+      positions[i * 3 + 2] = -Math.random() * 60;
+    }
+    moteGeometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    this.motes = new THREE.Points(moteGeometry, new THREE.PointsMaterial({
+      color: 0xcfe4ff, size: 0.03, transparent: true, opacity: 0,
+      blending: THREE.AdditiveBlending, depthWrite: false,
+    }));
+    this.root.add(this.motes);
+
+    stage.setSunDirection(0, 0, -1);
+    stage.camera.position.set(0, 0, 4);
+    stage.gradePass.uniforms.uVignette.value = 1.45;
+    this.introT = 0;
+  }
+
+  update(time, delta) {
+    this.introT = Math.min(1, (this.introT ?? 0) + delta * 0.6);
+    const o = easeInOut(this.introT);
+
+    this.tunnel.material.uniforms.uTime.value = time;
+    this.tunnel.material.uniforms.uOpacity.value = o * 0.7;
+    this.mouth.material.opacity = o * (0.55 + 0.25 * Math.sin(time * 2.1));
+    this.mouth.scale.setScalar(1 + Math.sin(time * 2.1) * 0.03);
+    this.motes.material.opacity = o * 0.5;
+
+    // Pull the camera in, then release back out, so the section loops without a
+    // jump rather than ending at the singularity.
+    const cycle = (time * 0.06) % 1;
+    this.stage.camera.position.z = 4 - Math.sin(cycle * Math.PI) * 2.4;
+
+    // Stretch the motes toward the vanishing point as they approach.
+    const positions = this.motes.geometry.attributes.position;
+    for (let i = 0; i < positions.count; i++) {
+      let z = positions.getZ(i) + delta * 14;
+      if (z > 4) z = -60;
+      positions.setZ(i, z);
+    }
+    positions.needsUpdate = true;
+    this.motes.rotation.z += delta * 0.12;
+  }
+
+  exit() {
+    this.root.visible = false;
+    // Leave the vignette as the shared default for the next scene.
+    this.stage.gradePass.uniforms.uVignette.value = 0.85;
+    this.stage.camera.position.set(0, 0, 8);
+    this.stage.camera.rotation.z = 0;
+  }
+
+  dispose() { this.stage.scene.remove(this.root); }
 }
 
 /* ─────────────────────────────── GALAXIES ────────────────────────────────── */
@@ -1280,7 +1559,9 @@ const SCENE_CLASSES = {
   atlas: AtlasScene,
   orrery: OrreryScene,
   nebula: NebulaScene,
+  core: CoreScene,
   horizon: HorizonScene,
+  interior: InteriorScene,
   galaxies: GalaxyScene,
   ladder: LadderScene,
   missions: MissionsScene,
@@ -1310,6 +1591,13 @@ export class SceneDirector {
         this.scenes[name] = instance;
       }
       const next = this.scenes[name];
+      // Only one scene may be visible. Exiting just the immediate previous was
+      // not enough: a jump across several chapters (deep link, keyboard nav,
+      // scrollTo) leaves the skipped scenes' roots visible, and their geometry
+      // then floats in the middle of the new one.
+      for (const [otherName, other] of Object.entries(this.scenes)) {
+        if (otherName !== name && other?.root) other.root.visible = false;
+      }
       if (next.root) next.root.visible = true;
       this.active = next;
       this.activeName = name;
@@ -1333,7 +1621,8 @@ export class SceneDirector {
       console.error(`ORBITAL: scene "${name}" could not be built`, error);
       this.failed ??= new Set();
       this.failed.add(name);
-      this.activeName = name;
+      // Deliberately do not set activeName here: it would claim the broken
+      // scene is on screen and stop a later retry from ever running.
     } finally {
       this.building.delete(name);
     }

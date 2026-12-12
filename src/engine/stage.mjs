@@ -737,7 +737,20 @@ export class Stage {
     return this.lensPass;
   }
 
-  disableLensing() { this.lensPass = null; }
+  /**
+   * Turn the lensing pass off.
+   *
+   * This used to only null the reference, leaving the pass in the composer
+   * array — so after visiting the black hole, every later chapter was still
+   * being warped by residual uniforms. It has to be removed.
+   */
+  disableLensing() {
+    if (this.lensPass) {
+      this.composer.removePass(this.lensPass);
+      this.lensPass.dispose?.();
+      this.lensPass = null;
+    }
+  }
 
   /* ── Loop ───────────────────────────────────────────────────────────────── */
 
