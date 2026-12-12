@@ -79,6 +79,9 @@
     </div>
   </div>
 
+  <!-- ── Aurora backdrop ────────────────────────────────────────────────── -->
+  <div class="aurora" aria-hidden="true"></div>
+
   <!-- ── Ambient canvas ─────────────────────────────────────────────────── -->
   <div class="stage" aria-hidden="true">
     <canvas id="stage"></canvas>
@@ -155,6 +158,13 @@
           <p class="coord">SOL SYSTEM · ORION ARM · MILKY WAY</p>
         </div>
       </div>
+      <div class="hero-lower reveal">
+        <p class="coord">25 worlds · 5,044 real stars · 32 spacecraft images</p>
+        <p class="coord">Built to be read, not scrolled past</p>
+      </div>
+      <div class="marquee" aria-hidden="true">
+        <div class="marquee-track" id="hero-marquee"></div>
+      </div>
       <div class="scroll-hint" aria-hidden="true"><span></span>scroll</div>
     </section>
 
@@ -165,10 +175,10 @@
         <h2 id="departure-title" class="display md">EVERYTHING<br />WE KNOW.<br /><em>One blue dot.</em></h2>
         <p class="body">Every ocean. Every city. Every person you have ever loved. All of it, on a world suspended in
           the dark. From far enough away, the differences vanish and only home remains.</p>
-        <div class="stat-row">
-          <div><strong>4.54<small>bn</small></strong><span>YEARS IN THE MAKING</span></div>
-          <div><strong>149.6<small>M</small></strong><span>KM FROM OUR STAR</span></div>
-          <div><strong>8<small>min</small></strong><span>FOR LIGHT TO ARRIVE</span></div>
+        <div class="stat-row tilt-row">
+          <div><strong data-count="4.54" data-count-decimals="2" data-count-suffix="">4.54</strong><span>BILLION YEARS IN THE MAKING</span></div>
+          <div><strong data-count="149.6" data-count-decimals="1" data-count-suffix="M">149.6M</strong><span>KM FROM OUR STAR</span></div>
+          <div><strong data-count="8" data-count-suffix="min">8min</strong><span>FOR LIGHT TO ARRIVE</span></div>
         </div>
         <a class="link-arrow" href="#atlas">Leave the familiar behind <span aria-hidden="true">↗</span></a>
       </div>

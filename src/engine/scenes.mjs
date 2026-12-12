@@ -8,7 +8,7 @@
  * so transitions feel like edits rather than switches.
  */
 import * as THREE from 'three';
-import { bodies, orbitalPosition, nextPerihelion } from '../data.mjs';
+import { bodies, orbitalPosition, nextPerihelion, hotspotsFor } from '../data.mjs';
 
 const { clamp } = await import('../data.mjs');
 
@@ -99,27 +99,14 @@ export class OriginScene {
   update(time, delta) {
     this.time += delta;
     const { stage } = this;
-    // Spin: drag input wins, otherwise auto-spin unless the visitor turned it
-    // off, and the flick inertia bleeds away over about a second.
-    if (!this.dragging) {
-      this.rotation += this.angularVelocity * 60 * delta;
-      this.angularVelocity *= Math.pow(0.08, delta);
-      if (Math.abs(this.angularVelocity) < 1e-4) this.angularVelocity = 0;
-      if (this.autoSpin && !this.angularVelocity) this.rotation += delta * 0.12;
-    }
-
-    const group = this.current?.group;
-    if (group) {
-      group.rotation.y = this.rotation;
-      const parts = group.userData.parts;
-      if (parts) {
-        if (parts.clouds) parts.clouds.rotation.y = this.rotation * 1.12;
-        if (parts.night) parts.night.rotation.y = this.rotation;
-        if (parts.halo) {
-          parts.halo.material.uniforms.uSunDirection.value.copy(stage.sunDirection);
-          parts.night.material.opacity = 0.9;
-        }
-      }
+    if (this.earth) {
+      this.earth.rotation.y += delta * 0.035;
+      const parts = this.earth.userData.parts;
+      parts.clouds.rotation.y = this.earth.rotation.y * 1.12;
+      // Night lights + atmosphere follow the sun.
+      parts.night.rotation.y = this.earth.rotation.y;
+      parts.halo.material.uniforms.uSunDirection.value.copy(stage.sunDirection);
+      parts.night.material.opacity = 0.9;
     }
     // Orbit camera very subtly with the pointer.
     const px = stage.pointer?.x ?? 0, py = stage.pointer?.y ?? 0;
@@ -247,6 +234,16 @@ export class AtlasScene {
     stage.camera.position.set(0, 0.15, 8.6);
     stage.focusAt = new THREE.Vector3(0.9, 0, 0);
     this.root2 = layer(stage.scene, 'atlas-secondary');
+
+    // Annotations are DOM, not geometry: text in WebGL at this size would need a
+    // texture atlas, and DOM gives us crisp type and real hit targets.
+    this.hotspotLayer = document.createElement('div');
+    this.hotspotLayer.className = 'hotspot-layer';
+    // On body, not inside .stage: that container is z-index 0 behind the
+    // content, so labels parented to it are invisible.
+    document.body.append(this.hotspotLayer);
+    this.hotspotNodes = new Map();
+
     this.load('earth');
   }
 
@@ -272,7 +269,9 @@ export class AtlasScene {
       atmosphere: Boolean(body.atmosphereColor),
       atmosphereColor: body.atmosphereColor ?? '#6ba7ff',
       atmosphereIntensity: body.atmoStrength ? body.atmoStrength * 1.1 : 0.9,
-      segments: 128,
+      // 96 rather than 128: the globe fills the viewport, so this is fill-rate
+      // bound, and the silhouette is identical at this size.
+      segments: 96,
     });
     if (body.emissive) {
       const m = group.userData.parts.material;
@@ -311,7 +310,78 @@ export class AtlasScene {
     this.moons = moons;
     this.root.add(group);
     this.current = { id, group, radius, tilt: (body.tilt ?? 0) * Math.PI / 180 };
+    this.hotspots = hotspotsFor(id);
+    this.clearHotspots();
     this.introT = 0;
+  }
+
+  /** Remove every hotspot label (on body change or teardown). */
+  clearHotspots() {
+    for (const node of this.hotspotNodes?.values() ?? []) node.remove();
+    this.hotspotNodes?.clear();
+  }
+
+  /**
+   * Place each hotspot label where its lat/lon projects on the spinning globe,
+   * hiding any that have rotated round the back.
+   */
+  paintHotspots() {
+    if (!this.hotspotLayer || !this.current) return;
+    const group = this.current.group;
+    // The renderer updates world matrices during composer.render(), which runs
+    // *after* this callback — so without this the projection uses last frame's
+    // transform (or identity on the first frame) and every label gets culled.
+    group.updateMatrixWorld(true);
+    const radius = this.current.radius;
+    const rect = this.stage.canvas.getBoundingClientRect();
+    const camera = this.stage.camera;
+    const world = new THREE.Vector3();
+    const normal = new THREE.Vector3();
+    const toCamera = new THREE.Vector3();
+    const seen = new Set();
+
+    for (const spot of this.hotspots ?? []) {
+      const lat = THREE.MathUtils.degToRad(spot.lat);
+      const lon = THREE.MathUtils.degToRad(spot.lon);
+      // Equirectangular mapping: lon 0 faces +Z on the standard texture layout.
+      normal.set(
+        Math.cos(lat) * Math.sin(lon),
+        Math.sin(lat),
+        Math.cos(lat) * Math.cos(lon),
+      );
+      world.copy(normal).multiplyScalar(radius * 1.02);
+      group.localToWorld(world);
+
+      // Back-face cull: if the surface normal points away, the label is behind.
+      const worldNormal = normal.clone().transformDirection(group.matrixWorld);
+      toCamera.copy(camera.position).sub(world).normalize();
+      const facing = worldNormal.dot(toCamera);
+      if (facing < 0.12) continue;
+
+      const projected = world.clone().project(camera);
+      if (projected.z > 1) continue;
+      const x = (projected.x * 0.5 + 0.5) * rect.width;
+      const y = (-projected.y * 0.5 + 0.5) * rect.height;
+      if (x < -40 || x > rect.width + 40 || y < -30 || y > rect.height + 30) continue;
+
+      seen.add(spot.name);
+      let node = this.hotspotNodes.get(spot.name);
+      if (!node) {
+        node = document.createElement('div');
+        node.className = 'hotspot';
+        node.innerHTML = `<span class="hotspot-dot"></span><span class="hotspot-label">${spot.name}</span>`;
+        node.title = spot.note;
+        this.hotspotLayer.append(node);
+        this.hotspotNodes.set(spot.name, node);
+      }
+      // Fade as the feature turns away, so it does not pop out of existence.
+      node.style.opacity = String(Math.min(1, (facing - 0.12) * 4).toFixed(2));
+      node.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%)`;
+    }
+
+    for (const [name, node] of this.hotspotNodes) {
+      if (!seen.has(name)) { node.remove(); this.hotspotNodes.delete(name); }
+    }
   }
 
   update(time, delta) {
@@ -323,7 +393,9 @@ export class AtlasScene {
       if (this.autoSpin) group.rotation.y += delta * 0.12;
       else group.rotation.y = this.rotation;
       const parts = group.userData.parts;
-      parts.halo.material.uniforms.uSunDirection.value.copy(stage.sunDirection);
+      // Not every body has an atmosphere shell — Mars and Mercury do not — so
+      // this must be guarded or selecting them takes the whole scene down.
+      if (parts.halo) parts.halo.material.uniforms.uSunDirection.value.copy(stage.sunDirection);
       if (parts.clouds) parts.clouds.rotation.y = group.rotation.y * 1.15;
       if (parts.night) parts.night.rotation.y = group.rotation.y;
       if (group.userData.rings) {
@@ -344,6 +416,7 @@ export class AtlasScene {
     stage.camera.position.y += (-py * 0.3 + 0.15 - stage.camera.position.y) * 0.04;
     stage.camera.lookAt(0.9, 0, 0);
     this.starfield.rotation.y = time * 0.0004;
+    this.paintHotspots();
   }
 
   exit() { this.root.visible = false; }

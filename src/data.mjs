@@ -471,6 +471,9 @@ export const bodies = Object.fromEntries(raw.map((b) => {
 
 export const bodyList = Object.values(bodies);
 
+/** Surface annotations for a body, if it has any. */
+export const hotspotsFor = (id) => HOTSPOTS[id] ?? [];
+
 export const groups = [
   { id: 'star', label: 'Star', note: 'Our local anchor' },
   { id: 'planet', label: 'Planets', note: 'Eight worlds in orbit' },
@@ -676,6 +679,31 @@ export function seededRandom(seed = 42) {
   let state = seed >>> 0;
   return () => { state = (Math.imul(1664525, state) + 1013904223) >>> 0; return state / 4294967296; };
 }
+
+/**
+ * Surface features plotted on the globe in the atlas.
+ *
+ * Coordinates are planetographic latitude/longitude in degrees, aligned with
+ * the equirectangular texture each body uses, so they land where they should
+ * as the globe spins.
+ */
+const HOTSPOTS = {
+  mars: [
+    { name: 'Olympus Mons', lat: 18.6, lon: 226.2, note: 'The tallest volcano known — 21.9 km.' },
+    { name: 'Valles Marineris', lat: -14.0, lon: 302.0, note: 'A canyon system 4,000 km long.' },
+    { name: 'Hellas Planitia', lat: -42.4, lon: 70.5, note: 'An impact basin 2,300 km across.' },
+  ],
+  moon: [
+    { name: 'Tycho', lat: -43.3, lon: 348.6, note: 'A young crater with rays 1,500 km long.' },
+    { name: 'Mare Tranquillitatis', lat: 0.7, lon: 23.4, note: 'Where Apollo 11 landed, 1969.' },
+  ],
+  mercury: [
+    { name: 'Caloris Basin', lat: 30.5, lon: 162.7, note: 'A 1,550 km crater, the largest on Mercury.' },
+  ],
+  venus: [
+    { name: 'Maxwell Montes', lat: 65.2, lon: 3.3, note: 'The highest point on Venus, 11 km up.' },
+  ],
+};
 
 /**
  * Pick a legible UI accent from a body's palette.

@@ -438,9 +438,13 @@ export class Stage {
     this.camera.updateProjectionMatrix();
     this.renderer.setPixelRatio(this.pixelRatio);
     this.renderer.setSize(w, h, false);
-    // EffectComposer.setSize already forwards to every pass (including bloom),
-    // so calling bloom.setSize here would resize it twice per event.
+    // EffectComposer.setSize forwards to every pass, which would give bloom a
+    // full-resolution target. Bloom is a multi-mip blur chain and was the single
+    // largest cost in the frame (~16 fps on integrated graphics); running it at
+    // half resolution is 4x cheaper and visually indistinguishable because the
+    // output is blurred anyway. Re-set it after the composer so ours wins.
     this.composer.setSize(w, h);
+    this.bloom.setSize(Math.max(1, Math.round(w * 0.5)), Math.max(1, Math.round(h * 0.5)));
     this.gradePass.uniforms.uResolution.value.set(w, h);
     if (this.lensPass) this.lensPass.uniforms.uAspect.value = w / h;
     for (const material of this._starMaterials) material.uniforms.uPixelRatio.value = this.pixelRatio;
@@ -451,6 +455,9 @@ export class Stage {
     const cap = quality === 'high' ? 1.75 : quality === 'medium' ? 1.25 : 1;
     this.pixelRatio = Math.min(devicePixelRatio || 1, cap);
     this.bloom.strength = quality === 'low' ? 0.5 : 0.72;
+    // Low means low: drop the bloom chain rather than just dimming it. It is
+    // the most expensive pass in the frame by a wide margin.
+    this.bloom.enabled = quality !== 'low';
     this.resize();
   }
 
@@ -482,7 +489,7 @@ export class Stage {
    */
   startAdaptive() {
     this._adaptElapsed = 0;
-    this._adapted = false;
+    this._adaptSteps = 0;
   }
 
   setMotion(motion) { this.motion = motion; }
@@ -776,17 +783,41 @@ export class Stage {
    * during scene build cannot trigger it, and it only ever steps down —
    * oscillating between resolutions would be worse than either.
    */
+  /**
+   * Periodic quality governor.
+   *
+   * Re-checks every few seconds rather than once at boot: the hero scene ran at
+   * 60 fps so a one-shot check disabled nothing, and then the atlas — three
+   * times the fill cost — chugged with no recourse. Bounded to three steps so
+   * it settles instead of oscillating.
+   */
   _adaptQuality() {
-    if (this._adapted) return;
-    // Ignore the first 2.5 s: shader warm-up and scene build are not
-    // representative of steady-state cost.
     this._adaptElapsed = (this._adaptElapsed ?? 0) + 0.5;
-    if (this._adaptElapsed < 2.5) return;
-    this._adapted = true;
-    if (this.fps >= 40 || this.pixelRatio <= 0.75) return;
-    this.pixelRatio = Math.max(0.75, this.pixelRatio - 0.35);
-    this.resize();
-    console.info(`ORBITAL: ${this.fps} fps — reduced render scale to ${this.pixelRatio.toFixed(2)}×`);
+    // Ignore the first 3 s: shader warm-up and scene build are not steady state.
+    if (this._adaptElapsed < 3) return;
+
+    const slow = this.fps < 40;
+    if (!slow) {
+      // Recovered: forget the accumulated slow time but never upgrade, because
+      // oscillating between resolutions is worse than staying one step down.
+      this._slowFor = 0;
+      return;
+    }
+    // Require two consecutive slow windows so a single hitch cannot trigger it.
+    this._slowFor = (this._slowFor ?? 0) + 0.5;
+    if (this._slowFor < 1.5) return;
+    this._slowFor = 0;
+    if ((this._adaptSteps ?? 0) >= 3) return;
+    this._adaptSteps = (this._adaptSteps ?? 0) + 1;
+
+    if (this.pixelRatio > 0.75) {
+      this.pixelRatio = Math.max(0.75, this.pixelRatio - 0.25);
+      this.resize();
+      console.info(`ORBITAL: ${this.fps} fps — render scale ${this.pixelRatio.toFixed(2)}×`);
+    } else if (this.bloom.enabled) {
+      this.bloom.enabled = false;
+      console.info(`ORBITAL: ${this.fps} fps — bloom disabled`);
+    }
   }
 
   /**

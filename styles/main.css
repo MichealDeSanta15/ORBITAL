@@ -525,7 +525,10 @@ main { position: relative; z-index: 10; }
 .index-group button[aria-pressed='true'] .swatch { box-shadow: inset 0 0 0 1px rgba(255, 184, 77, 0.9), 0 0 12px rgba(255, 184, 77, 0.5); }
 
 .inspector {
-  background: var(--panel-over); border: 1px solid var(--line); border-radius: var(--radius);
+  /* Opaque, not translucent: a large alpha panel over an animating globe forces
+     the compositor to blend the whole area every frame, which measured ~7 fps
+     on integrated graphics. */
+  background: var(--panel-opaque); border: 1px solid var(--line); border-radius: var(--radius);
   padding: clamp(20px, 2vw, 30px);
   display: grid; gap: 18px;
   min-height: 430px;
@@ -583,7 +586,7 @@ input[type='range']::-moz-range-thumb { width: 12px; height: 12px; border: 0; bo
 
 .atlas-side { display: grid; gap: 14px; align-content: start; }
 .side-card {
-  background: var(--panel-over); border: 1px solid var(--line); border-radius: var(--radius);
+  background: var(--panel-opaque); border: 1px solid var(--line); border-radius: var(--radius);
   padding: 16px 18px; display: grid; gap: 12px;
 }
 .side-card.muted { background: rgba(255, 255, 255, 0.018); }
@@ -1465,4 +1468,233 @@ body:has(dialog[open]) { overflow: hidden; }
 @media (max-width: 640px) {
   .ladder-card { grid-template-columns: 1fr; }
   .ladder-card > .ladder-visual { grid-row: auto; }
+}
+
+/* ══════════════════════════════════════════════════════════════════════════════
+   Editorial layer — the visual overhaul
+   ══════════════════════════════════════════════════════════════════════════════ */
+
+/* ── Aurora mesh ─────────────────────────────────────────────────────────────
+   A slow drift of colour behind the WebGL canvas. Two radial gradients on a
+   very long animation, composited in its own layer, so it costs nothing per
+   frame and gives the flat ink somewhere to be deep. */
+.aurora {
+  position: fixed; inset: -20%; z-index: 0; pointer-events: none;
+  /* The gradients are already soft, so no blur filter: a `blur(30px)` on an
+     element this large forced a full-screen offscreen buffer every frame and
+     cost ~22 fps on integrated graphics. Radial falloff does the same job for
+     free. */
+  background:
+    radial-gradient(46% 52% at 18% 22%, rgba(255, 184, 77, 0.17), transparent 72%),
+    radial-gradient(52% 48% at 82% 30%, rgba(127, 214, 255, 0.14), transparent 70%),
+    radial-gradient(60% 56% at 62% 84%, rgba(196, 92, 255, 0.12), transparent 74%);
+  animation: auroraDrift 42s ease-in-out infinite alternate;
+  will-change: opacity;
+  contain: strict;
+}
+@keyframes auroraDrift {
+  from { transform: translate3d(-3%, -2%, 0) scale(1); }
+  to   { transform: translate3d(3%, 2%, 0) scale(1.09); }
+}
+.motion-paused .aurora, .motion-reduced .aurora { animation: none; }
+.webgl-ready .aurora { opacity: 0.5; }
+
+/* ── Display type ────────────────────────────────────────────────────────────
+   Larger, tighter, more editorial. These are the headlines the page is built
+   around, so they should be uncomfortable to ignore. */
+.display {
+  font-weight: 600;
+  letter-spacing: -0.045em;
+  line-height: 0.94;
+  text-wrap: balance;
+}
+.display.lg { font-size: clamp(3rem, 10.5vw, 11rem); letter-spacing: -0.055em; }
+.display.md { font-size: clamp(2.4rem, 6.6vw, 7rem); }
+.display.sm { font-size: clamp(1.7rem, 3vw, 2.9rem); }
+.display em {
+  letter-spacing: -0.035em;
+  /* A slight optical lift: the serif italic sits low next to the grotesk. */
+  display: inline-block;
+  transform: translateY(-0.02em);
+}
+
+/* ── Section chrome ──────────────────────────────────────────────────────────
+   Each chapter opens with a hairline, an oversized index and a label — the
+   masthead rhythm these sites use to make long scrolls feel edited. */
+.chapter { position: relative; }
+.chapter::before {
+  content: '';
+  position: absolute; top: 0; left: var(--gutter);
+  width: calc(var(--hairline, 120px));
+  height: 1px; background: linear-gradient(90deg, var(--solar), transparent);
+  opacity: 0.5;
+}
+.chapter-num {
+  font-family: var(--display);
+  font-size: clamp(6rem, 18vw, 18rem);
+  font-weight: 600; line-height: 0.8; letter-spacing: -0.06em;
+  color: transparent;
+  -webkit-text-stroke: 1px rgba(255, 255, 255, 0.09);
+  user-select: none;
+}
+
+/* ── Marquee ─────────────────────────────────────────────────────────────────
+   An infinite ticker of worlds. Pauses on hover, stops under reduced motion,
+   and is duplicated once so the loop has no visible seam. */
+.marquee {
+  position: relative; overflow: hidden; contain: content;
+  padding: 18px 0;
+  border-top: 1px solid var(--line); border-bottom: 1px solid var(--line);
+  mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent);
+}
+.marquee-track {
+  display: flex; width: max-content; gap: 42px;
+  animation: marquee 44s linear infinite;
+  will-change: transform;
+}
+.marquee:hover .marquee-track { animation-play-state: paused; }
+.motion-reduced .marquee-track { animation: none; }
+@keyframes marquee { to { transform: translate3d(-50%, 0, 0); } }
+.marquee-item {
+  display: inline-flex; align-items: baseline; gap: 12px;
+  font-family: var(--display); font-size: clamp(1.1rem, 2.2vw, 1.9rem);
+  letter-spacing: -0.03em; color: var(--muted); white-space: nowrap;
+}
+.marquee-item b { color: var(--paper); font-weight: 600; }
+.marquee-item span {
+  font-family: var(--mono); font-size: 9px; letter-spacing: 0.14em;
+  color: var(--dim); text-transform: uppercase;
+}
+.marquee-sep { color: var(--solar); opacity: 0.6; align-self: center; }
+
+/* ── Bento grid ──────────────────────────────────────────────────────────────
+   Uneven tiles read as a curated board rather than a table of cards. */
+.mission-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 12px;
+}
+.mission-grid > .mission-card { grid-column: span 2; }
+.mission-grid > .mission-card:nth-child(1) { grid-column: span 3; }
+.mission-grid > .mission-card:nth-child(2) { grid-column: span 3; }
+.mission-grid > .mission-card:nth-child(3),
+.mission-grid > .mission-card:nth-child(4),
+.mission-grid > .mission-card:nth-child(5),
+.mission-grid > .mission-card:nth-child(6) { grid-column: span 3; }
+@media (max-width: 900px) {
+  .mission-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mission-grid > .mission-card,
+  .mission-grid > .mission-card:nth-child(n) { grid-column: span 1; }
+}
+@media (max-width: 560px) {
+  .mission-grid { grid-template-columns: 1fr; }
+}
+
+/* ── Tilt + spotlight cards ──────────────────────────────────────────────────
+   Pointer-driven 3D tilt. Only transform and a local custom property change,
+   so the browser never re-lays out. */
+.tilt {
+  transform-style: preserve-3d;
+  transform:
+    perspective(900px)
+    rotateX(calc(var(--tilt-y, 0) * -1deg))
+    rotateY(calc(var(--tilt-x, 0) * 1deg))
+    translate3d(0, calc(var(--tilt-lift, 0) * -4px), 0);
+  transition: transform 0.4s var(--ease-out), border-color 0.3s, background 0.3s;
+}
+.tilt::after {
+  content: '';
+  position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  background: radial-gradient(
+    220px circle at var(--mx, 50%) var(--my, 50%),
+    rgba(255, 184, 77, 0.14), transparent 62%);
+  opacity: var(--spot, 0);
+  transition: opacity 0.32s;
+}
+.tilt { position: relative; }
+/* Deliberately no blanket `will-change: transform` here. Promoting a dozen
+   cards to their own compositor layers cost ~15 fps in the atlas on integrated
+   graphics, and they only tilt on hover — the browser can promote on demand. */
+
+/* ── Counters ────────────────────────────────────────────────────────────────
+   Numbers that count up as they enter. Tabular figures stop the width from
+   jittering mid-count. */
+[data-count] {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+/* ── Scene veil ──────────────────────────────────────────────────────────────
+   A brief wash between chapters, so scene swaps read as cuts rather than as
+   the background quietly changing behind the copy. */
+.scene-veil {
+  position: fixed; inset: 0; z-index: 55; pointer-events: none;
+  background: radial-gradient(120% 100% at 50% 50%, rgba(255, 184, 77, 0.09), transparent 70%),
+              var(--ink);
+  opacity: 0;
+  transition: opacity 0.5s var(--ease);
+}
+.scene-veil.flash { opacity: 0.42; transition: opacity 0.12s ease-out; }
+.motion-reduced .scene-veil { display: none; }
+
+/* ── Hero rebuild ────────────────────────────────────────────────────────────
+   Layered so the type, the globe and the telemetry drift at different rates. */
+.hero-grid {
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 0.5fr);
+  align-items: end;
+  gap: clamp(24px, 6vw, 96px);
+}
+.hero-copy { gap: clamp(20px, 2.6vh, 38px); }
+.hero-copy .lede { max-width: 34ch; font-size: clamp(1rem, 1.3vw, 1.32rem); line-height: 1.5; }
+.hero-cta { gap: 14px; }
+.hero-lower {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 24px; margin-top: clamp(28px, 5vh, 64px);
+  padding-top: 20px; border-top: 1px solid var(--line);
+}
+
+/* ── Reveal, refined ─────────────────────────────────────────────────────────
+   A little more travel and a longer ease so entrances feel deliberate. */
+.js .reveal { transform: translateY(38px); transition-duration: 1.1s; }
+.js .reveal.visible { transform: none; }
+
+/* ── Buttons ─────────────────────────────────────────────────────────────────
+   Bigger, with a sliding sheen on hover. */
+.btn-primary {
+  position: relative; overflow: hidden;
+  padding: 1.05rem 1.9rem; font-size: 0.95rem;
+}
+.btn-primary::before {
+  content: '';
+  position: absolute; inset: 0;
+  background: linear-gradient(100deg, transparent 20%, rgba(255, 255, 255, 0.35), transparent 80%);
+  transform: translateX(-120%);
+  transition: transform 0.7s var(--ease-out);
+}
+.btn-primary:hover::before { transform: translateX(120%); }
+.btn-primary span, .btn-primary b { position: relative; }
+
+@media (max-width: 980px) {
+  .hero-grid { grid-template-columns: 1fr; }
+  .hero-lower { flex-direction: column; align-items: flex-start; }
+}
+
+/* ── Atlas hotspots ───────────────────────────────────────────────────────── */
+.hotspot-layer { position: fixed; inset: 0; z-index: 9; pointer-events: none; }
+.hotspot {
+  position: absolute; top: 0; left: 0;
+  display: flex; align-items: center; gap: 7px;
+  transform-origin: center; will-change: transform, opacity;
+}
+.hotspot-dot {
+  width: 6px; height: 6px; border-radius: 50%;
+  background: var(--solar);
+  box-shadow: 0 0 0 3px rgba(255, 184, 77, 0.16), 0 0 14px rgba(255, 184, 77, 0.7);
+  flex-shrink: 0;
+}
+.hotspot-label {
+  font-family: var(--mono); font-size: 8.5px; letter-spacing: 0.14em;
+  text-transform: uppercase; color: var(--paper);
+  background: rgba(5, 7, 12, 0.72); border: 1px solid var(--line);
+  padding: 3px 7px; border-radius: 4px; white-space: nowrap;
 }

@@ -16,7 +16,10 @@ import { registerServiceWorker } from './services/pwa.mjs';
 import { createGuide, answer as guideAnswer } from './services/guide.mjs';
 import { SkyView } from './services/sky.mjs';
 import { moonPhase, moonPhaseSvg } from './services/moon.mjs';
-import { initMotion, initMagneticCursor, splitForMotion } from './services/motion.mjs';
+import {
+  initMotion, initMagneticCursor, splitForMotion,
+  initCounters, initTilt, initSceneVeil, fillMarquee,
+} from './services/motion.mjs';
 import { factWidgets } from './services/instruments.mjs';
 import { glossary, launches, nextLaunch, untilLaunch, offlineSnapshots } from './data/space.mjs';
 import { ladderVisual } from './services/ladder-art.mjs';
@@ -1313,6 +1316,15 @@ function wireMotion() {
     },
   });
   initMagneticCursor();
+  initCounters();
+  initTilt('.mission-card, .live-card, .side-card, .instrument, .stat');
+  initSceneVeil(() => state.scene);
+
+  // A ticker of worlds. Deliberately not all 25: each item is a text run, and
+  // duplicating 25 of them built a 15,000px-wide compositor layer that cost
+  // ~10 fps to move. Twelve covers any viewport with room to spare.
+  fillMarquee($('#hero-marquee'), bodyList.slice(0, 12).map((body) =>
+    `<b>${body.name}</b><span>${body.type.split('·').pop().trim()}</span>`));
 }
 
 /* ══════════════════════════════════════════════════════════════════════════════

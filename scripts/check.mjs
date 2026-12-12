@@ -592,6 +592,25 @@ if (mode === 'main') {
     }
   }
 
+  /* Interaction: atlas hotspots */
+  {
+    const atlas = globalThis.__orbital?.director?.scenes?.atlas;
+    if (atlas) {
+      atlas.load('mars');
+      advanceFrames(6);
+      check('hotspot labels project onto the globe',
+        atlas.hotspotNodes.size >= 1,
+        `${atlas.hotspotNodes.size} labels for Mars`);
+      check('hotspot coordinates are on the body they belong to',
+        (atlas.hotspots ?? []).every((spot) => spot.lat >= -90 && spot.lat <= 90 && spot.lon >= -180 && spot.lon <= 360),
+        JSON.stringify(atlas.hotspots?.map((s) => s.name)));
+      atlas.load('jupiter');
+      advanceFrames(4);
+      check('a body with no hotspots renders none',
+        atlas.hotspotNodes.size === 0);
+    }
+  }
+
   /* Interaction: Ask ORBITAL */
   const guideOpen = $('#guide-open');
   if (guideOpen) {

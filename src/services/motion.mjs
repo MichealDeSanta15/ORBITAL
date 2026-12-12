@@ -226,3 +226,142 @@ export function splitForMotion(element) {
   walk(element);
   for (const node of textNodes) splitTextNode(node);
 }
+
+/* ── counters ─────────────────────────────────────────────────────────────── */
+
+/**
+ * Count a number up when it scrolls into view.
+ *
+ * Reads `data-count` (the target), `data-count-suffix` and `data-count-decimals`.
+ * Values are written straight to the node, so nothing else has to know.
+ */
+export function initCounters() {
+  const nodes = [...document.querySelectorAll('[data-count]')];
+  if (!nodes.length) return;
+
+  const reduce = reducedMotion();
+  const settle = (node) => {
+    const target = Number(node.dataset.count);
+    const decimals = Number(node.dataset.countDecimals || 0);
+    const suffix = node.dataset.countSuffix ?? '';
+    if (!Number.isFinite(target)) return;
+    if (reduce) { node.textContent = target.toFixed(decimals) + suffix; return; }
+
+    const duration = 1500;
+    const start = performance.now();
+    const tick = (now) => {
+      const t = Math.min(1, (now - start) / duration);
+      // easeOutExpo: fast out of the gate, gentle landing.
+      const eased = t === 1 ? 1 : 1 - Math.pow(2, -10 * t);
+      node.textContent = (target * eased).toFixed(decimals) + suffix;
+      if (t < 1) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  };
+
+  const observer = new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue;
+      settle(entry.target);
+      observer.unobserve(entry.target);
+    }
+  }, { threshold: 0.5 });
+
+  for (const node of nodes) {
+    // Leave the authored value visible until it animates, so no-JS and
+    // pre-observer states still read correctly.
+    if (node.dataset.countFrom !== 'blank') node.textContent = '0';
+    observer.observe(node);
+  }
+}
+
+/* ── tilt + spotlight ─────────────────────────────────────────────────────── */
+
+/**
+ * Pointer-driven tilt with a moving spotlight.
+ *
+ * Attached by delegation so cards built later (mission cards, live cards) get it
+ * for free. Skipped on touch and under reduced motion.
+ */
+export function initTilt(selector = '.tilt') {
+  if (matchMedia('(hover: none)').matches || reducedMotion()) return () => {};
+
+  let current = null;
+  const onMove = (event) => {
+    const card = event.target.closest?.(selector);
+    if (card !== current) {
+      current?.style.removeProperty('--spot');
+      current = card;
+      current?.style.setProperty('--spot', '1');
+    }
+    if (!card) return;
+    const rect = card.getBoundingClientRect();
+    const px = (event.clientX - rect.left) / rect.width;
+    const py = (event.clientY - rect.top) / rect.height;
+    card.style.setProperty('--tilt-x', ((px - 0.5) * 7).toFixed(2));
+    card.style.setProperty('--tilt-y', ((py - 0.5) * 7).toFixed(2));
+    card.style.setProperty('--mx', `${(px * 100).toFixed(1)}%`);
+    card.style.setProperty('--my', `${(py * 100).toFixed(1)}%`);
+    card.style.setProperty('--tilt-lift', '1');
+  };
+
+  const onLeave = () => {
+    if (!current) return;
+    current.style.removeProperty('--tilt-x');
+    current.style.removeProperty('--tilt-y');
+    current.style.removeProperty('--spot');
+    current.style.removeProperty('--tilt-lift');
+    current = null;
+  };
+
+  addEventListener('pointermove', onMove, { passive: true });
+  addEventListener('pointerleave', onLeave);
+  return () => {
+    removeEventListener('pointermove', onMove);
+    removeEventListener('pointerleave', onLeave);
+  };
+}
+
+/* ── scene veil ───────────────────────────────────────────────────────────── */
+
+/**
+ * Flash a veil when the active scene changes, so a chapter change reads as a
+ * cut rather than as the background quietly swapping.
+ */
+export function initSceneVeil(getScene) {
+  if (reducedMotion()) return () => {};
+
+  const veil = document.createElement('div');
+  veil.className = 'scene-veil';
+  veil.setAttribute('aria-hidden', 'true');
+  document.body.append(veil);
+
+  let last = getScene();
+  let timer = 0;
+  const poll = setInterval(() => {
+    const now = getScene();
+    if (now === last) return;
+    last = now;
+    veil.classList.add('flash');
+    clearTimeout(timer);
+    timer = setTimeout(() => veil.classList.remove('flash'), 130);
+  }, 120);
+
+  return () => { clearInterval(poll); clearTimeout(timer); veil.remove(); };
+}
+
+/* ── marquee ──────────────────────────────────────────────────────────────── */
+
+/**
+ * Fill a marquee with items, duplicated once so the loop has no seam.
+ * @param {HTMLElement} track
+ * @param {string[]} htmlItems
+ */
+export function fillMarquee(track, htmlItems) {
+  if (!track) return;
+  const sep = '<span class="marquee-sep" aria-hidden="true">◉</span>';
+  const half = htmlItems.map((html) => `<span class="marquee-item">${html}</span>`).join(sep);
+  // Two identical halves and a -50% translate: the loop has no visible seam.
+  track.innerHTML = half + sep + half + sep;
+  track.setAttribute('aria-hidden', 'true');
+}
