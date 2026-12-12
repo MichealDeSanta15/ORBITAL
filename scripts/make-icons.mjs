@@ -19,6 +19,16 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+/* These tools shell out to macOS-only image utilities (qlmanage, sips). The
+   raster assets they produce are committed to the repo, so a Windows or Linux
+   contributor never needs to run this — say so plainly instead of dying on a
+   confusing ENOENT from spawn. */
+if (process.platform !== 'darwin') {
+  console.error(`This script needs macOS (qlmanage + sips). The assets it generates are`);
+  console.error(`already committed under assets/ — nothing to do on ${process.platform}.`);
+  process.exit(0);
+}
+
 const run = promisify(execFile);
 const root = fileURLToPath(new URL('../', import.meta.url));
 const work = join(tmpdir(), 'orbital-icons');

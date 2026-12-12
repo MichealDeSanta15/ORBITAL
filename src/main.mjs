@@ -96,6 +96,11 @@ async function init() {
   logStep('▸ compiling shaders <b>OK</b>');
   setProgress(0.5, 'Compiling atmosphere shaders…');
 
+  // Apply the chosen detail level *before* the scene exists, so the first
+  // frames are rendered at the right resolution rather than at the 1.75 default.
+  stage.setQuality($('#quality').value);
+  stage.setMotion(state.motion);
+
   // Scene construction and texture loading run together, but neither is allowed
   // to hold the reveal hostage for more than a few seconds.
   const timeout = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -107,14 +112,17 @@ async function init() {
   logStep('▸ star catalogue · 5,044 stars <b>OK</b>');
   setProgress(0.85, 'Aligning Hipparcos catalogue…');
 
-  stage.setQuality($('#quality').value);
-  stage.setMotion(state.motion);
-
   // Drive the active scene from the render loop. Without this the orrery clock
   // never advances and nothing on the story page moves.
   stage.onFrame((time, delta) => director?.update(time, delta));
 
+  // Compile every shader and draw one frame behind the boot overlay. Without
+  // this the first visible frame pays for all the shader compilation at once.
+  setProgress(0.9, 'Preparing the instrument…');
+  await stage.warmUp();
+
   stage.start();
+  stage.startAdaptive();
 
   setProgress(0.95, 'Ready.');
   logStep('▸ instrument ready <b>READY</b>');
@@ -888,7 +896,11 @@ function wireAll() {
     }
   });
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) ambience.suspend();
+    // A background tab must not keep the GPU busy — explore.html already does
+    // this, and the story page was quietly rendering at 60 fps behind a hidden
+    // window, which drains the battery and shows up as a stutter on return.
+    if (document.hidden) { ambience.suspend(); stage?.stop(); }
+    else stage?.start();
   });
 
   // Article triggers (delegated so new cards work too)
@@ -1022,6 +1034,11 @@ function syncTheme() {
 /* ══════════════════════════════════════════════════════════════════════════════
    Start
    ══════════════════════════════════════════════════════════════════════════════ */
+
+// A single read-only handle for the headless harness to assert engine-level
+// invariants (shared geometry, scene state) that are invisible in the DOM.
+// Harmless in production — it is one property on window.
+globalThis.__orbital = { get stage() { return stage; }, get director() { return director; } };
 
 initReveal();
 init().then(() => {

@@ -13,7 +13,7 @@
  */
 import { JSDOM } from 'jsdom';
 import { readFile } from 'node:fs/promises';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dirname, resolve } from 'node:path';
 import assert from 'node:assert/strict';
 
@@ -361,7 +361,10 @@ window.addEventListener('unhandledrejection', (event) => problems.push(`unhandle
 console.log('Booting the application inside a DOM shim…');
 
 const entry = entryFile;
-await import(resolve(root, entry));
+// A raw absolute path is not a valid ES module specifier on Windows — the loader
+// reads the `C:` as a URL scheme and throws ERR_UNSUPPORTED_ESM_URL_SCHEME. It
+// has to be a file: URL everywhere, not just on POSIX.
+await import(pathToFileURL(resolve(root, entry)).href);
 
 // Boot is async (textures, star catalogue, then a delayed reveal); give the
 // microtask queue and the boot timer room before asserting.
@@ -592,6 +595,17 @@ if (mode === 'main') {
       [...declaredScenes].every((name) => activated.has(name)),
       `${activated.size}/${declaredScenes.size}: ${[...declaredScenes].filter((n) => !activated.has(n)).join(', ')}`);
 
+    // Ten scenes each used to rebuild the 5,044-star geometry on activation.
+    // Sharing one is the difference between a smooth chapter change and a hitch,
+    // and it is invisible in the DOM, so assert it on the engine directly.
+    const starGeometries = new Set();
+    for (const scene of Object.values(globalThis.__orbital?.director?.scenes ?? {})) {
+      if (scene?.starfield?.geometry) starGeometries.add(scene.starfield.geometry);
+    }
+    check('every scene shares one star geometry',
+      starGeometries.size === 1,
+      `${starGeometries.size} distinct geometries across the scenes that were built`);
+
     check('the Voyager strip shows a live distance',
     Number($('#voyager-au')?.textContent) > 100,
     `${$('#voyager-au')?.textContent} AU · ${$('#voyager-light')?.textContent}`);
@@ -619,7 +633,7 @@ if (mode === 'main') {
   globalThis.fetch = fakeFetch;      // modules resolve fetch from globalThis
 
   // Re-run the module now that fetch is stubbed (it already failed once above).
-  await import(`${resolve(root, entryFile)}?credits-check`);
+  await import(`${pathToFileURL(resolve(root, entryFile)).href}?credits-check`);
 
   const rows = $$('#texture-table tbody tr');
   check('the credits table lists every shipped texture',

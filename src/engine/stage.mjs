@@ -67,11 +67,12 @@ const STAR_VERT = /* glsl */`
   attribute float aSize;
   attribute vec3 aColor;
   uniform float uPixelRatio;
+  uniform float uSize;
   varying vec3 vColor;
   void main() {
     vColor = aColor;
     vec4 mv = modelViewMatrix * vec4(position, 1.0);
-    gl_PointSize = clamp(aSize * uPixelRatio, 1.0, 22.0);
+    gl_PointSize = clamp(aSize * uSize * uPixelRatio, 1.0, 22.0);
     gl_Position = projectionMatrix * mv;
   }
 `;
@@ -367,9 +368,6 @@ export class Stage {
     // Post chain
     const size = new THREE.Vector2(1, 1);
     this.composer = new EffectComposer(renderer);
-    this.renderTarget = new THREE.WebGLRenderTarget(1, 1, {
-      type: THREE.HalfFloatType, depthBuffer: true,
-    });
     this.renderScenePass = new RenderPass(this.scene, this.camera);
     this.composer.addPass(this.renderScenePass);
 
@@ -398,12 +396,21 @@ export class Stage {
     this.quality = 'high';
     this.pixelRatio = Math.min(devicePixelRatio || 1, 1.75);
     this.frameCallbacks = [];
+    this._starMaterials = [];   // kept so setQuality can rescale star points
     this.running = false;
     this.fps = 60;
     this._fpsAccum = 0;
     this._fpsFrames = 0;
 
-    this._onResize = () => this.resize();
+    // Coalesce resize events into one per animation frame. Reallocating the
+    // composer's render targets on every event is a real stutter when a window
+    // is dragged, and high-DPI displays fire them in bursts.
+    this._resizePending = false;
+    this._onResize = () => {
+      if (this._resizePending) return;
+      this._resizePending = true;
+      requestAnimationFrame(() => { this._resizePending = false; this.resize(); });
+    };
     addEventListener('resize', this._onResize, { passive: true });
     this.canvas.addEventListener('webglcontextlost', (event) => {
       event.preventDefault();
@@ -416,14 +423,17 @@ export class Stage {
   resize() {
     const w = this.canvas.clientWidth || innerWidth;
     const h = this.canvas.clientHeight || innerHeight;
+    if (!w || !h) return;
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.setPixelRatio(this.pixelRatio);
     this.renderer.setSize(w, h, false);
+    // EffectComposer.setSize already forwards to every pass (including bloom),
+    // so calling bloom.setSize here would resize it twice per event.
     this.composer.setSize(w, h);
-    this.bloom.setSize(w, h);
     this.gradePass.uniforms.uResolution.value.set(w, h);
     if (this.lensPass) this.lensPass.uniforms.uAspect.value = w / h;
+    for (const material of this._starMaterials) material.uniforms.uPixelRatio.value = this.pixelRatio;
   }
 
   setQuality(quality) {
@@ -432,6 +442,34 @@ export class Stage {
     this.pixelRatio = Math.min(devicePixelRatio || 1, cap);
     this.bloom.strength = quality === 'low' ? 0.5 : 0.72;
     this.resize();
+  }
+
+  /**
+   * Build and compile every program before the first visible frame.
+   *
+   * Without this, the first render after the boot overlay fades pays for every
+   * shader compile at once — a multi-hundred-millisecond freeze that reads as
+   * "the background lags the moment it appears". Rendering one warm-up frame
+   * behind the overlay moves that cost to where nobody can see it.
+   */
+  async warmUp(camera = this.camera) {
+    try {
+      await this.renderer.compileAsync?.(this.scene, camera);
+      if (!this.renderer.compileAsync) this.renderer.compile(this.scene, camera);
+    } catch { /* compiling is an optimisation, never a requirement */ }
+    this.renderer.setRenderTarget(null);
+    this.composer.render(0);
+  }
+
+  /**
+   * Watch the first few seconds of real frames and step the pixel ratio down if
+   * the device cannot hold a usable frame rate. High-DPI Windows laptops are the
+   * usual culprit: a 1.75 ratio at 1440p is ~2.5× the pixels of the same scene
+   * at 1080p, and the page should not be a slideshow because of it.
+   */
+  startAdaptive() {
+    this._adaptElapsed = 0;
+    this._adapted = false;
   }
 
   setMotion(motion) { this.motion = motion; }
@@ -591,34 +629,12 @@ export class Stage {
     const catalogue = data.default ?? data.stars;
     const n = Math.min(count, catalogue.length);
 
-    const positions = new Float32Array(n * 3);
-    const colors = new Float32Array(n * 3);
-    const sizes = new Float32Array(n);
-    const color = new THREE.Color();
+    // The catalogue is static, so the geometry is built once and shared by
+    // every scene. Ten scenes used to rebuild 5,044 stars apiece on every
+    // chapter change — a visible hitch on the scroll, for identical output.
+    // It is built on a unit sphere; each scene scales the object instead.
+    this._starGeometry ??= this._buildStarGeometry(catalogue, n);
 
-    for (let i = 0; i < n; i++) {
-      const [ra, dec, mag, bv] = catalogue[i];
-      const cosDec = Math.cos(dec);
-      positions[i * 3] = Math.cos(ra) * cosDec * scale;
-      positions[i * 3 + 1] = Math.sin(dec) * scale;
-      positions[i * 3 + 2] = Math.sin(ra) * cosDec * scale;
-
-      // B−V → approximate blackbody RGB.
-      const { r, g, b } = bvToRgb(bv);
-      const flux = Math.pow(10, -0.4 * (mag - 0.6));
-      color.setRGB(r, g, b);
-      const scaled = Math.min(1, 0.35 + flux * 0.9);
-      colors[i * 3] = color.r * scaled;
-      colors[i * 3 + 1] = color.g * scaled;
-      colors[i * 3 + 2] = color.b * scaled;
-
-      sizes[i] = Math.max(0.7, Math.min(6.2, flux * 5.2 + 0.7)) * brightness;
-    }
-
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    geometry.setAttribute('aColor', new THREE.BufferAttribute(colors, 3));
-    geometry.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
     const material = new THREE.ShaderMaterial({
       vertexShader: STAR_VERT,
       fragmentShader: STAR_FRAG,
@@ -631,10 +647,49 @@ export class Stage {
       depthWrite: false,
       blending: THREE.AdditiveBlending,
     });
-    const points = new THREE.Points(geometry, material);
+    this._starMaterials.push(material);
+
+    const points = new THREE.Points(this._starGeometry, material);
+    points.scale.setScalar(scale);
+    // Point size is screen-space, so brightness cannot ride on scale — it is a
+    // per-scene multiplier on the baked base size.
+    material.uniforms.uSize.value = brightness;
     points.frustumCulled = false;
     points.name = 'starfield';
     return points;
+  }
+
+  /** Baked once, at unit radius. See createStarField. */
+  _buildStarGeometry(catalogue, n) {
+    const positions = new Float32Array(n * 3);
+    const colors = new Float32Array(n * 3);
+    const sizes = new Float32Array(n);
+    const color = new THREE.Color();
+
+    for (let i = 0; i < n; i++) {
+      const [ra, dec, mag, bv] = catalogue[i];
+      const cosDec = Math.cos(dec);
+      positions[i * 3] = Math.cos(ra) * cosDec;
+      positions[i * 3 + 1] = Math.sin(dec);
+      positions[i * 3 + 2] = Math.sin(ra) * cosDec;
+
+      // B−V → approximate blackbody RGB.
+      const { r, g, b } = bvToRgb(bv);
+      const flux = Math.pow(10, -0.4 * (mag - 0.6));
+      color.setRGB(r, g, b);
+      const scaled = Math.min(1, 0.35 + flux * 0.9);
+      colors[i * 3] = color.r * scaled;
+      colors[i * 3 + 1] = color.g * scaled;
+      colors[i * 3 + 2] = color.b * scaled;
+
+      sizes[i] = Math.max(0.7, Math.min(6.2, flux * 5.2 + 0.7));
+    }
+
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geometry.setAttribute('aColor', new THREE.BufferAttribute(colors, 3));
+    geometry.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
+    return geometry;
   }
 
   /** Enable the lensing pass with the given NDC centre + radius. */
@@ -680,6 +735,7 @@ export class Stage {
       if (this._fpsAccum > 0.5) {
         this.fps = Math.round(this._fpsFrames / this._fpsAccum);
         this._fpsAccum = 0; this._fpsFrames = 0;
+        this._adaptQuality();
       }
 
       // A single misbehaving scene must not take the whole site down with it.
@@ -699,6 +755,25 @@ export class Stage {
       catch { this.stop(); this.onFailure?.(); }
     };
     this._raf = requestAnimationFrame(loop);
+  }
+
+  /**
+   * Drop the render resolution once if the first seconds are too slow, then
+   * leave it alone. Measured over ~2.5 s of real frames so a single hitch
+   * during scene build cannot trigger it, and it only ever steps down —
+   * oscillating between resolutions would be worse than either.
+   */
+  _adaptQuality() {
+    if (this._adapted) return;
+    // Ignore the first 2.5 s: shader warm-up and scene build are not
+    // representative of steady-state cost.
+    this._adaptElapsed = (this._adaptElapsed ?? 0) + 0.5;
+    if (this._adaptElapsed < 2.5) return;
+    this._adapted = true;
+    if (this.fps >= 40 || this.pixelRatio <= 0.75) return;
+    this.pixelRatio = Math.max(0.75, this.pixelRatio - 0.35);
+    this.resize();
+    console.info(`ORBITAL: ${this.fps} fps — reduced render scale to ${this.pixelRatio.toFixed(2)}×`);
   }
 
   /**

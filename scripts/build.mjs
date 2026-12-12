@@ -18,6 +18,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { gzipSync, brotliCompressSync } from 'node:zlib';
+import { isFontFile } from './lib/paths.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const out = `${root}public/`;
@@ -46,8 +47,9 @@ log('cleaned public/');
 /* ── 2. copy static assets ────────────────────────────────────────────────── */
 // Fonts are handled by esbuild's CSS pipeline (hashed, cache-busted, and the
 // only copies actually referenced by the stylesheet), so they are skipped here
-// to avoid shipping a second, unreferenced set.
-const skipFonts = (source) => !source.includes('/assets/fonts/');
+// to avoid shipping a second, unreferenced set. isFontFile is separator-aware
+// because the filter receives platform-native paths — see scripts/lib/paths.mjs.
+const skipFonts = (source) => !isFontFile(source);
 await cp(`${root}assets`, `${out}assets`, { recursive: true, filter: skipFonts });
 log('copied assets/ (fonts via the CSS bundle)');
 

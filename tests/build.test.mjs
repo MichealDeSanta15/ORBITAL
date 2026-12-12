@@ -256,3 +256,20 @@ test('the story page is readable with JavaScript disabled', { skip: !built }, as
   assert.match(html, /<h1[^>]*id="origin-title"/, 'the page heading is not in the markup');
   assert.ok(/<h1/.test(html));
 });
+
+test('the font filter works with Windows path separators', async () => {
+  const { isFontFile } = await import('../scripts/lib/paths.mjs');
+
+  // fs.cp hands the filter a platform-native path. On Windows that means
+  // backslashes, and a filter that only matches '/' copies a duplicate font
+  // set — which then fails the no-duplicate-fonts assertion below. Both forms
+  // must be recognised.
+  const posix = '/repo/assets/fonts/inter-var-latin.woff2';
+  const windows = 'C:\\repo\\assets\\fonts\\inter-var-latin.woff2';
+  assert.equal(isFontFile(posix), true);
+  assert.equal(isFontFile(windows), true, 'a Windows font path was not recognised');
+
+  // …and must not over-match an unrelated file that merely shares a prefix.
+  assert.equal(isFontFile('/repo/assets/fonts-old/x.woff2'), false);
+  assert.equal(isFontFile('/repo/assets/textures/earth_day.jpg'), false);
+});

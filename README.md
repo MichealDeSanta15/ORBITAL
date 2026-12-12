@@ -115,10 +115,16 @@ npm run build    # production build into public/
 npm run serve    # serve an existing build
 ```
 
+Works identically on macOS, Linux and Windows — nothing shells out to `&&`,
+`sips` or any POSIX utility on the paths you need. The server takes
+`--port`/`--host` if 4173 is taken, and the only macOS-only scripts are
+`npm run icons` and `npm run textures`, which regenerate assets already
+committed to the repo (they explain this and exit cleanly elsewhere).
+
 ### Verifying
 
 ```bash
-npm test         # 39 unit tests: data integrity, orbital maths, build output
+npm test         # 42 unit tests: data integrity, orbital maths, build output, server
 npm run check    # boots all three pages in jsdom and drives the UI (no browser needed)
 npm run verify   # build + test + check, in the order CI runs them
 ```

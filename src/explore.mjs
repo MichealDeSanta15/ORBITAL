@@ -63,7 +63,12 @@ async function init() {
   };
   await flight.build();
   flight.animateIn();
+
+  // Pay the shader-compile cost before the first visible frame, and let the
+  // stage step its resolution down if the device cannot keep up.
+  await stage.warmUp();
   stage.start();
+  stage.startAdaptive();
 
   buildPicker();
   selectTarget('system', { fromFlight: true });
