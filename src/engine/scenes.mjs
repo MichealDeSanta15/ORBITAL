@@ -536,8 +536,10 @@ export class NebulaScene {
           return n;
         }
         float fbm(vec3 p){
+          // Four octaves instead of five: the fifth contributes nothing at this
+          // blur level and this pass runs over the whole viewport, four times.
           float v = 0.0, a = 0.5;
-          for(int i=0;i<5;i++){ v += a * noise(p); p *= 2.02; a *= 0.5; }
+          for(int i=0;i<3;i++){ v += a * noise(p); p *= 2.02; a *= 0.5; }
           return v;
         }
         void main(){
@@ -556,9 +558,11 @@ export class NebulaScene {
 
     this.shells = [];
     const hues = ['#7b3fb0', '#2f6fa8', '#c2598a', '#3f8fa0'];
-    for (let i = 0; i < 4; i++) {
+    // Three shells rather than four: the fourth sat directly behind the third
+    // and contributed almost nothing but a third of the fill cost.
+    for (let i = 0; i < 3; i++) {
       const material = makeCloudShader(hues[i % hues.length]);
-      const mesh = new THREE.Mesh(new THREE.SphereGeometry(7 + i * 2.4, 64, 32), material);
+      const mesh = new THREE.Mesh(new THREE.SphereGeometry(7.5 + i * 2.8, 64, 32), material);
       mesh.rotation.set(i * 0.7, i * 1.3, i * 0.4);
       this.root.add(mesh);
       this.shells.push(mesh);

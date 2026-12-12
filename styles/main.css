@@ -1807,3 +1807,14 @@ body:has(dialog[open]) { overflow: hidden; }
   padding: clamp(20px, 3vw, 40px);
   border-radius: 20px;
 }
+
+/* The nursery's gas is bright enough to need the same scrim as the new scenes. */
+.nursery .center-copy {
+  background: radial-gradient(ellipse 84% 70% at 50% 46%,
+    rgba(4, 6, 10, 0.92) 0%,
+    rgba(4, 6, 10, 0.76) 52%,
+    rgba(4, 6, 10, 0.28) 74%,
+    rgba(4, 6, 10, 0) 88%);
+  padding: clamp(24px, 3.6vw, 52px);
+  border-radius: 26px;
+}
