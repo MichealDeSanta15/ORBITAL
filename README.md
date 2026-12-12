@@ -100,7 +100,7 @@ JavaScript is **843 KB raw → 240 KB gzip → 201 KB brotli**. Almost all of th
 remaining weight is public-domain planetary imagery.
 
 The service worker precaches the whole shell — three pages, every JS chunk, the
-stylesheet and all four self-hosted fonts, 900 KB in total — so a second visit
+stylesheet and all four self-hosted fonts, 901 KB in total — so a second visit
 boots with no network at all.
 
 ## Getting started
