@@ -58,14 +58,19 @@ export class OriginScene {
     this.root.add(earth);
     this.earth = earth;
 
-    // A faint ringed planet far behind, for depth.
+    // A faint ringed planet behind Earth, for depth. It used to sit at
+    // (-5.5, 2.2, -6), which projected it straight over the "O" in the hero
+    // headline — and with its rings at opacity 0 it read as a brown smudge
+    // rather than a planet. Now it peeks out from behind Earth's upper right,
+    // with the rings visible enough to be recognisable.
     const saturn = stage.createBody({
-      radius: 0.5, texture: 'saturn.jpg', atmosphere: true, atmosphereColor: '#e5cf9f',
-      atmosphereIntensity: 0.4, segments: 64,
+      radius: 0.62, texture: 'saturn.jpg', atmosphere: true, atmosphereColor: '#e5cf9f',
+      atmosphereIntensity: 0.3, atmospherePower: 2.6, segments: 64,
     });
-    const rings = stage.createRings({ inner: 0.72, outer: 1.35, texture: 'saturn_ring.png', opacity: 0.0 });
+    const rings = stage.createRings({ inner: 1.28, outer: 2.35, texture: 'saturn_ring.png', opacity: 0.55 });
+    rings.rotation.x = -Math.PI / 2 + 0.34;
     saturn.add(rings);
-    saturn.position.set(-5.5, 2.2, -6);
+    saturn.position.set(5.4, 2.6, -7.5);
     this.root.add(saturn);
     this.saturn = saturn;
     this.rings = rings;

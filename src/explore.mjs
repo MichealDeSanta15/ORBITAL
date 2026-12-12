@@ -8,6 +8,9 @@
 import { bodies, byGroup, accentFrom } from './data.mjs';
 import { Stage } from './engine/stage.mjs';
 import { Flight, AU_UNITS } from './engine/flight.mjs';
+
+/** Aphelion of the outermost body in the atlas (Eris). */
+const MAX_SYSTEM_AU = 97;
 import { registerServiceWorker } from './services/pwa.mjs';
 
 const $ = (selector, root = document) => root.querySelector(selector);
@@ -239,12 +242,18 @@ function paintHud() {
 
   // Convert the camera's scene-space distance back into AU using the same
   // mapping the layout uses, so the readout means something in both modes.
-  const au = flight.compressed
+  // The intro fly-in starts the camera outside the system, where the
+  // compressed curve extrapolates to nonsense (285 AU); past Eris's aphelion
+  // there is nothing left to be a range *to*, so say so.
+  const rawAu = flight.compressed
     ? Math.pow(Math.max(0, distance - 6) / 10, 1 / 0.55)
     : distance / AU_UNITS;
-  $('#hud-range').textContent = au < 0.01
-    ? `${(au * 1.496e8).toFixed(0)} km`
-    : `${au.toFixed(2)} AU`;
+  const au = Math.min(rawAu, MAX_SYSTEM_AU);
+  $('#hud-range').textContent = rawAu > MAX_SYSTEM_AU
+    ? 'outer system'
+    : au < 0.01
+      ? `${(au * 1.496e8).toFixed(0)} km`
+      : `${au.toFixed(2)} AU`;
 
   const focus = flight.focusId;
   if (focus !== 'system') {

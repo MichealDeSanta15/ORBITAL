@@ -468,6 +468,9 @@ export class Stage {
       if (!this.renderer.compileAsync) this.renderer.compile(this.scene, camera);
     } catch { /* compiling is an optimisation, never a requirement */ }
     this.renderer.setRenderTarget(null);
+    // The first composer render compiles the post-processing chain, which
+    // compileAsync does not cover (those materials are not in the scene
+    // graph). Doing it here keeps that cost behind the boot overlay.
     this.composer.render(0);
   }
 

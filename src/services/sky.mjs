@@ -176,7 +176,9 @@ export class SkyView {
       colors[i * 3] = color.r * Math.min(1, 0.5 + flux);
       colors[i * 3 + 1] = color.g * Math.min(1, 0.5 + flux);
       colors[i * 3 + 2] = color.b * Math.min(1, 0.5 + flux);
-      sizes[i] = Math.max(0.6, Math.min(4.5, flux * 4 + 0.6));
+      // Naked-eye stars are small but not invisible; the first pass rendered
+      // them so faint the sky looked empty on a bright screen.
+      sizes[i] = Math.max(1.1, Math.min(6.5, flux * 5.5 + 1.1));
       this.starLookup.push(star);
     }
 
@@ -193,7 +195,7 @@ export class SkyView {
         void main() {
           vColor = aColor;
           vec4 mv = modelViewMatrix * vec4(position, 1.0);
-          gl_PointSize = clamp(aSize * uPixelRatio, 1.0, 12.0);
+          gl_PointSize = clamp(aSize * uPixelRatio, 1.4, 14.0);
           gl_Position = projectionMatrix * mv;
         }`,
       fragmentShader: `
@@ -202,8 +204,9 @@ export class SkyView {
           vec2 uv = gl_PointCoord - 0.5;
           float d = length(uv) * 2.0;
           if (d > 1.0) discard;
-          float core = pow(1.0 - d, 5.0);
-          gl_FragColor = vec4(vColor, core);
+          float core = pow(1.0 - d, 3.2);
+          float halo = pow(1.0 - d, 1.4) * 0.35;
+          gl_FragColor = vec4(vColor * (core + halo), (core + halo) * 0.95);
         }`,
       uniforms: { uPixelRatio: { value: Math.min(devicePixelRatio || 1, 1.75) } },
       transparent: true,
@@ -305,6 +308,8 @@ export class SkyView {
   setObserver(lat, lon) {
     this.observer = { lat, lon };
     this.refresh();
+    this.onStatus?.(this.summary());
+    return this.summary();
   }
 
   /** Recompute alt/az for the current observer and time. */
@@ -333,7 +338,9 @@ export class SkyView {
     this.planetGroup.clear();
     this.planets = [];
     for (const body of Object.values(bodies)) {
-      if (!body.a) continue;
+      // Earth is where the observer is standing — it is not in the sky. The
+      // Sun is kept: it very much is.
+      if (!body.a || body.id === 'earth') continue;
       const position = planetPosition(body, now);
       if (!position) continue;
       const { alt, az } = equatorialToHorizontal(

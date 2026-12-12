@@ -140,10 +140,11 @@ async function init() {
   setProgress(0.95, 'Ready.');
   logStep('▸ instrument ready <b>READY</b>');
 
-  // One painted frame before we reveal.
-  requestAnimationFrame(() => requestAnimationFrame(() => {
-    setTimeout(finishBoot, 320);
-  }));
+  // warmUp() has already drawn a full frame, so the canvas is painted before
+  // we reveal; one rAF is enough to land the first composited frame. This used
+  // to be two rAFs plus a 320 ms timer — a third of a second of dead time on
+  // the splash screen for no benefit.
+  requestAnimationFrame(() => setTimeout(finishBoot, 80));
 
   hydrateLive();
 }
@@ -1099,7 +1100,10 @@ function wireSky() {
     paintMoon();
     if (!skyView) {
       try {
-        skyView = new SkyView(canvas, { onStatus: (text) => hud(text) });
+        // One channel for both readouts: the in-stage line and the status bar
+        // below. Previously only the stage line updated, so programmatic
+        // observer changes left "Set your location" on screen.
+        skyView = new SkyView(canvas, { onStatus: (text) => { hud(text); status(text); } });
         await skyView.init();
         skyView.start();
       } catch (error) {
@@ -1135,8 +1139,8 @@ function wireSky() {
     status('Finding you…');
     navigator.geolocation.getCurrentPosition(
       (position) => {
-        skyView?.setObserver(position.coords.latitude, position.coords.longitude);
-        status(skyView?.summary() ?? 'Located.');
+        const summary = skyView?.setObserver(position.coords.latitude, position.coords.longitude);
+        status(summary ?? 'Located.');
       },
       () => status('Location denied. The sky is still drawn for the equator.'),
       { timeout: 8000, maximumAge: 600000 },
