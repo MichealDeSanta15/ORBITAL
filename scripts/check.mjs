@@ -503,6 +503,10 @@ if (mode === 'main') {
     check('palette opens and lists results', $$('#palette-results li').length > 5,
       `${$$('#palette-results li').length} results`);
     check('palette opens as a modal', $('#palette').hasAttribute('open'));
+    // A tiny pill with no visible glyph or label is an unlabelled button.
+    check('every topbar pill has an accessible name',
+      $$('.topbar .pill').every((el) => (el.getAttribute('aria-label') || el.textContent || '').trim().length > 0),
+      $$('.topbar .pill').map((el) => el.id || '?').join(','));
     check('palette is announced as a combobox',
       $('#palette-search')?.getAttribute('role') === 'combobox');
     check('palette points at a real active option',

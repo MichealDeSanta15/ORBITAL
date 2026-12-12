@@ -1003,7 +1003,10 @@ body:has(dialog[open]) { overflow: hidden; }
   :root { --hud-h: 46px; }
   .hero-cta { width: 100%; }
   .btn-primary, .btn-ghost { flex: 1 1 auto; justify-content: center; }
-  .pill span { display: none; }
+  /* Only the text labels collapse on small screens — the glyphs stay so the
+     buttons are still visible and tappable. The previous rule hid every span
+     inside a pill, which turned the new Ask/Sky buttons into empty ovals. */
+  .pill .pill-text, .pill .pill-kbd { display: none; }
   .inspector-tag { text-align: left; }
   .meta-card { min-width: 0; width: 100%; }
   .hud { gap: 10px; font-size: 8px; }
@@ -1211,8 +1214,13 @@ body:has(dialog[open]) { overflow: hidden; }
   object-fit: cover; z-index: 0;
 }
 .sky-ar canvas { mix-blend-mode: screen; }
-.sky-hud { position: absolute; left: 12px; bottom: 12px; z-index: 3; }
-.sky-loc { font-family: var(--mono); font-size: 10px; color: var(--muted); }
+.sky-hud {
+  position: absolute; left: 12px; bottom: 12px; z-index: 3;
+  /* Leave room for the camera button pinned bottom-right, so the summary can
+     never run underneath it on a narrow screen. */
+  max-width: calc(100% - 150px);
+}
+.sky-loc { font-family: var(--mono); font-size: 10px; color: var(--muted); line-height: 1.5; }
 .sky-camera-btn {
   position: absolute; right: 12px; bottom: 12px; z-index: 3;
   display: inline-flex; align-items: center; gap: 6px;

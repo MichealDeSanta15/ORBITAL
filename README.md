@@ -111,12 +111,12 @@ scripts/
   serve.mjs             static server for `npm run dev`
 ```
 
-The build is ~2 s and emits **12.7 MB total across 57 files**, of which the
-JavaScript is **843 KB raw → 240 KB gzip → 201 KB brotli**. Almost all of the
+The build is ~2 s and emits **11.6 MB total across 57 files**, of which the
+JavaScript is **875 KB raw → 251 KB gzip → 211 KB brotli**. Almost all of the
 remaining weight is public-domain planetary imagery.
 
 The service worker precaches the whole shell — three pages, every JS chunk, the
-stylesheet and all four self-hosted fonts, 901 KB in total — so a second visit
+stylesheet and all four self-hosted fonts, 930 KB in total — so a second visit
 boots with no network at all.
 
 ## Getting started
