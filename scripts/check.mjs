@@ -106,9 +106,10 @@ function makeGL() {
 /* ── DOM ──────────────────────────────────────────────────────────────────── */
 
 /* ── Which page are we checking? ──────────────────────────────────────────── */
-const mode = process.argv[2] ?? 'main';          // 'main' | 'explore'
-const pageFile = mode === 'explore' ? 'explore.html' : 'index.html';
-const entryFile = mode === 'explore' ? './src/explore.mjs' : './src/main.mjs';
+const mode = process.argv[2] ?? 'main';          // 'main' | 'explore' | 'credits'
+const pageFile = mode === 'explore' ? 'explore.html' : mode === 'credits' ? 'credits.html' : 'index.html';
+const entryFile = mode === 'explore' ? './src/explore.mjs'
+  : mode === 'credits' ? './src/credits.mjs' : './src/main.mjs';
 
 const html = await readFile(resolve(root, pageFile), 'utf8');
 
@@ -584,6 +585,35 @@ if (mode === 'main') {
     await settleAgain(60);
     check('sound toggle runs without throwing', problems.length === 0, problems.join('; '));
   }
+} else if (mode === 'credits') {
+  /* ── Credits page ────────────────────────────────────────────────────── */
+
+  // The build writes asset-manifest.json; the page fetches it at runtime.
+  const manifestPath = resolve(root, 'public/asset-manifest.json');
+  const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
+  const fakeFetch = async () => ({ ok: true, status: 200, json: async () => manifest });
+  window.fetch = fakeFetch;
+  globalThis.fetch = fakeFetch;      // modules resolve fetch from globalThis
+
+  // Re-run the module now that fetch is stubbed (it already failed once above).
+  await import(`${resolve(root, entryFile)}?credits-check`);
+
+  const rows = $$('#texture-table tbody tr');
+  check('the credits table lists every shipped texture',
+    rows.length === manifest.credits.length,
+    `${rows.length} rows for ${manifest.credits.length} textures`);
+  check('the credits table names a real file',
+    rows[0]?.querySelector('code')?.textContent?.endsWith('.jpg'),
+    rows[0]?.querySelector('code')?.textContent);
+  check('the credits table carries a credit line',
+    (rows[0]?.children[2]?.textContent ?? '').length > 4, rows[0]?.children[2]?.textContent);
+  check('the credits table links to the original',
+    rows[0]?.querySelector('a')?.getAttribute('href')?.startsWith('http'),
+    rows[0]?.querySelector('a')?.getAttribute('href'));
+
+  const page = await readFile(resolve(root, pageFile), 'utf8');
+  check('the credits page states the licence position',
+    /CC-BY|public domain|SIL Open Font/i.test(page));
 } else {
   /* ── Free flight ─────────────────────────────────────────────────────── */
 

@@ -79,14 +79,16 @@ src/
     scenes.mjs          the ten narrative scenes + SceneDirector
     flight.mjs          free-flight layout, picking, camera rig
   services/live.mjs     APOD / NEO / ISS with cache and graceful failure
+  services/pwa.mjs      service-worker registration
   main.mjs              story page orchestration
   explore.mjs           free-flight controller
+  credits.mjs           texture provenance table
 styles/
   main.css              design system
   explore.css           free-flight layer
 scripts/
   build.mjs             esbuild + hashed names + manifests + service worker
-  check.mjs             jsdom + WebGL-shim runtime harness
+  check.mjs             jsdom + WebGL-shim runtime harness (main, explore, credits)
   fetch-textures.mjs    texture pipeline (idempotent, validates magic bytes)
   make-icons.mjs        SVG → PNG/JPG icons and the OG card
   serve.mjs             static server for `npm run dev`
@@ -112,7 +114,7 @@ npm run serve    # serve an existing build
 
 ```bash
 npm test         # 33 unit tests: data integrity, orbital maths, build output
-npm run check    # boots both pages in jsdom and drives the UI (no browser needed)
+npm run check    # boots all three pages in jsdom and drives the UI (no browser needed)
 npm run verify   # build + test + check, in the order CI runs them
 ```
 

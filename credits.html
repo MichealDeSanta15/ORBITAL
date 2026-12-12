@@ -101,50 +101,7 @@
     </footer>
   </main>
 
-  <script type="module">
-    // The texture table is generated from the same manifest the build ships, so
-    // credits can never drift from the files on disk. Built with DOM nodes
-    // rather than innerHTML so manifest strings can never inject markup.
-    const tbody = document.querySelector('#texture-table tbody');
-    const cell = (tag, text) => {
-      const element = document.createElement(tag);
-      element.textContent = text;
-      return element;
-    };
-
-    try {
-      const response = await fetch('./asset-manifest.json');
-      const manifest = await response.json();
-
-      for (const entry of manifest.credits) {
-        const row = document.createElement('tr');
-        const file = cell('td', '');
-        file.append(cell('code', entry.file));
-        row.append(file);
-        row.append(cell('td', entry.file.replace(/\.(jpg|png)$/, '').replace(/_/g, ' ')));
-        row.append(cell('td', entry.credit ?? '—'));
-
-        const source = cell('td', '');
-        if (entry.source) {
-          const link = cell('a', 'original ↗');
-          link.href = entry.source;
-          link.target = '_blank';
-          link.rel = 'noopener noreferrer';
-          source.append(link);
-        } else {
-          source.textContent = '—';
-        }
-        row.append(source);
-        tbody.append(row);
-      }
-    } catch {
-      const row = document.createElement('tr');
-      const message = cell('td', 'Could not load the asset manifest.');
-      message.colSpan = 4;
-      row.append(message);
-      tbody.append(row);
-    }
-  </script>
+  <script type="module" src="./src/credits.mjs"></script>
 </body>
 
 </html>

@@ -52,6 +52,7 @@ const build = await esbuild.build({
   entryPoints: {
     main: `${root}src/main.mjs`,
     explore: `${root}src/explore.mjs`,
+    credits: `${root}src/credits.mjs`,
   },
   bundle: true,
   format: 'esm',
@@ -81,9 +82,10 @@ function entryUrl(sourceName) {
 
 const mainUrl = entryUrl('src/main.mjs');
 const exploreUrl = entryUrl('src/explore.mjs');
+const creditsUrl = entryUrl('src/credits.mjs');
 const jsOutputs = Object.entries(build.metafile.outputs).filter(([file]) => file.endsWith('.js'));
 const jsBytes = jsOutputs.reduce((sum, [file]) => sum + (build.metafile.outputs[file].bytes ?? 0), 0);
-log(`bundled main → ${mainUrl} · explore → ${exploreUrl} (${jsOutputs.length} files, ${kb(jsBytes)})`);
+log(`bundled main → ${mainUrl} · explore → ${exploreUrl} · credits → ${creditsUrl} (${jsOutputs.length} files, ${kb(jsBytes)})`);
 
 /* ── 4. CSS ───────────────────────────────────────────────────────────────── */
 await mkdir(`${out}styles`, { recursive: true });
@@ -116,7 +118,8 @@ const stamp = (html) => html
   .replace(/\.\/styles\/main\.css/g, mainCssUrl)
   .replace(/\.\/styles\/explore\.css/g, exploreCssUrl)
   .replace(/\.\/src\/main\.mjs/g, mainUrl)
-  .replace(/\.\/src\/explore\.mjs/g, exploreUrl);
+  .replace(/\.\/src\/explore\.mjs/g, exploreUrl)
+  .replace(/\.\/src\/credits\.mjs/g, creditsUrl);
 
 const pages = ['index.html', 'explore.html', 'credits.html'];
 for (const page of pages) {
@@ -133,10 +136,15 @@ const textureManifest = JSON.parse(
 
 const assetManifest = {
   built: new Date().toISOString(),
-  entry: { main: mainUrl, explore: exploreUrl, style: mainCssUrl },
+  entry: { main: mainUrl, explore: exploreUrl, credits: creditsUrl, style: mainCssUrl },
   textures: textureManifest.textures?.length ?? 0,
   stars: 5044,
-  credits: textureManifest.textures?.map((t) => ({ file: t.file, credit: t.credit, source: t.source })) ?? [],
+  credits: textureManifest.textures?.map((t) => ({
+    file: t.file,
+    name: t.name,
+    credit: t.credit,
+    source: t.source,
+  })) ?? [],
 };
 await writeFile(`${out}asset-manifest.json`, JSON.stringify(assetManifest, null, 2));
 await writeFile(`${out}manifest.webmanifest`, JSON.stringify({
