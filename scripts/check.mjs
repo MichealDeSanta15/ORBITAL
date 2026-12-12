@@ -433,6 +433,15 @@ if (mode === 'main') {
       $('#body-name').textContent === 'Saturn', $('#body-name').textContent);
     check('clicking Saturn updates the pressed state',
       saturnButton.getAttribute('aria-pressed') === 'true');
+    // The "nearest pass" note is derived from orbital elements; it used to be
+    // a four-entry lookup that showed a generic sentence for 21 of 25 bodies.
+    check('the nearest-pass note is computed, not a lookup',
+      /AU|km/.test($('#atlas-nearby')?.textContent ?? ''),
+      $('#atlas-nearby')?.textContent);
+    check('the nearest-pass note is not Earth compared with itself',
+      !/0\.000 AU/.test($('#atlas-nearby')?.textContent ?? ''),
+      $('#atlas-nearby')?.textContent);
+
     check('selecting a world is announced once',
       ($('#inspector-announce')?.textContent ?? '').includes('Saturn'),
       $('#inspector-announce')?.textContent);

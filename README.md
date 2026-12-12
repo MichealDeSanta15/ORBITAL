@@ -55,7 +55,20 @@ the same data as the story page.
 - **Offline-first.** A service worker precaches the shell; every fact, article
   and quiz lives in the bundle. Live NASA APOD / NEO / ISS feeds are optional
   enhancements that degrade silently.
+- **Ask ORBITAL** — an offline question-answering engine (`G`). Not a language
+  model: a deterministic intent matcher over the bundled numbers, so every
+  answer is traceable and testable. Ask "how much would I weigh on Mars",
+  "how far is Jupiter", "compare Earth and Neptune", or "which planet is
+  hottest". It says so when it does not understand rather than inventing a
+  figure.
+- **Sky view / AR** — what is actually overhead right now. Real Hipparcos stars
+  converted to altitude/azimuth for your location and the current sidereal
+  time, plus planets from the orrery model and tonight's moon phase. Look
+  around by dragging, by compass (`DeviceOrientation`), or over your camera
+  feed — the AR mode needs no WebXR and runs in a plain phone browser.
 - **Command palette** (`⌘K` / `Ctrl-K`) over every chapter, world and field note.
+- **Keyboard navigation** — `J`/`K` or `PageUp`/`PageDown` walk chapters, `1`–`0`
+  jump straight to one, `Home`/`End` to the ends.
 - **Weight calculator** using real surface gravities, and a **ten-rung scale
   ladder** from a city (10⁴ m) to the observable universe (8.8 × 10²⁶ m), each
   rung labelled with the order of magnitude it actually is.
@@ -80,6 +93,9 @@ src/
     scenes.mjs          the ten narrative scenes + SceneDirector
     flight.mjs          free-flight layout, picking, camera rig
   services/live.mjs     APOD / NEO / ISS with cache and graceful failure
+  services/guide.mjs    offline question answering over the dataset
+  services/sky.mjs      equatorial → horizontal astronomy for sky/AR view
+  services/moon.mjs     moon phase and the SVG phase disc
   services/pwa.mjs      service-worker registration
   main.mjs              story page orchestration
   explore.mjs           free-flight controller
@@ -124,7 +140,7 @@ committed to the repo (they explain this and exit cleanly elsewhere).
 ### Verifying
 
 ```bash
-npm test         # 44 unit tests: data integrity, orbital maths, build output, server
+npm test         # 61 unit tests: data, orbital maths, astronomy, guide, build, server
 npm run check    # boots all three pages in jsdom and drives the UI (no browser needed)
 npm run verify   # build + test + check, in the order CI runs them
 ```

@@ -7,7 +7,7 @@
  */
 import {
   bodies, bodyList, byGroup, groups, chapters, cosmicLadder, articles, quiz,
-  clamp, scrollProgress, weightOn, lightTime, orbitalPosition, accentFrom,
+  clamp, scrollProgress, weightOn, lightTime, orbitalPosition, nextPerihelion, accentFrom,
 } from './data.mjs';
 import { Stage } from './engine/stage.mjs';
 import { SceneDirector } from './engine/scenes.mjs';
@@ -319,24 +319,62 @@ function updateWeight() {
   $('#weight-value').textContent = value.toFixed(1);
 }
 
+/**
+ * The "nearest pass" note.
+ *
+ * This used to be a four-entry lookup that fell back to a generic sentence for
+ * the other twenty-one bodies. Every value here is now derived from the same
+ * orbital elements the orrery uses, so it is right for all of them.
+ */
 function updateNearby(id) {
   const body = bodies[id];
   const host = $('#atlas-nearby');
-  const distances = {
-    earth: ['the Moon', '384,400 km'],
-    moon: ['Earth', '384,400 km'],
-    mars: ['Earth', '78.3 million km (closest in 60,000 years was 55.8M)'],
-    sun: ['Earth', '149.6 million km'],
-  };
-  if (distances[id]) {
-    host.innerHTML = `Nearest neighbour: <b>${distances[id][0]}</b>, ${distances[id][1]}.`;
-  } else if (body.parent) {
-    host.innerHTML = `Orbits <b>${bodies[body.parent].name}</b>.`;
-  } else if (body.group === 'exotic') {
-    host.innerHTML = `A star beyond the Solar System — <b>${body.type.split('·').pop().trim()}</b>.`;
-  } else {
-    host.innerHTML = `Semi-major axis <b>${(body.a ?? 0).toFixed(2)} AU</b> — ${(body.period ?? 0).toFixed(2)} Earth years per orbit.`;
+  const AU_KM = 149597870.7;
+
+  if (body.parent) {
+    // A moon: its orbit radius around the parent is `a`, in AU.
+    const parent = bodies[body.parent];
+    const km = body.a * AU_KM;
+    host.innerHTML = `Orbits <b>${parent.name}</b> at ${Math.round(km).toLocaleString('en-GB')} km`
+      + ` — ${lightTime(km)} for light.`;
+    return;
   }
+
+  if (body.group === 'exotic') {
+    const distance = body.facts?.find(([term]) => term === 'Distance')?.[1];
+    host.innerHTML = `A star beyond the Solar System — <b>${body.type.split('·').pop().trim()}</b>`
+      + `${distance ? `, ${distance}` : ''}.`;
+    return;
+  }
+
+  if (!body.a) {
+    host.innerHTML = 'The anchor of the system — everything else orbits it.';
+    return;
+  }
+
+  // Earth is the vantage point for every other measurement here, so comparing
+  // it with itself would read "0.000 AU from Earth". Report its orbit instead.
+  if (id === 'earth') {
+    const position = orbitalPosition(body, new Date());
+    const perihelion = nextPerihelion(body, new Date());
+    host.innerHTML = `Orbits the Sun at <b>${position.r.toFixed(4)} AU</b> right now`
+      + ` (${lightTime(position.r * AU_KM)} for light to reach us).`
+      + `${perihelion ? ` Perihelion ${perihelion.toLocaleDateString('en-GB', { month: 'short', day: 'numeric' })}.` : ''}`;
+    return;
+  }
+
+  // A planet or dwarf: report its true current distance from Earth, computed
+  // from both orbits rather than a memory of the last close approach.
+  const position = orbitalPosition(body, new Date());
+  const earthPosition = orbitalPosition(bodies.earth, new Date());
+  const separation = Math.hypot(
+    position.x - earthPosition.x, position.y - earthPosition.y, position.z - earthPosition.z,
+  );
+  const km = separation * AU_KM;
+  const perihelion = nextPerihelion(body, new Date());
+  host.innerHTML = `Now <b>${separation.toFixed(3)} AU</b> from Earth (${Math.round(km / 1e6).toLocaleString('en-GB')} million km`
+    + `, ${lightTime(km)} for light).`
+    + `${perihelion ? ` Perihelion ${perihelion.toLocaleDateString('en-GB', { month: 'short', year: 'numeric' })}.` : ''}`;
 }
 
 /* ══════════════════════════════════════════════════════════════════════════════
