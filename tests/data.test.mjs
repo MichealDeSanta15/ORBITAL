@@ -279,3 +279,35 @@ test('the free-flight HUD can invert the orbit layout exactly', async () => {
     }
   }
 });
+
+test('the atlas counts match the data it claims to describe', async () => {
+  const { groups, byGroup, bodyList } = await import('../src/data.mjs');
+
+  // "Eight planets, five dwarf planets" appears on the free-flight page, so the
+  // data has to agree or the two pages contradict each other.
+  assert.equal(byGroup('planet').length, 8, 'the story page and explore.html both claim eight planets');
+  assert.equal(byGroup('dwarf').length, 5, 'five dwarf planets is the accepted IAU count');
+
+  // The story page says "twenty-five worlds" above the atlas index.
+  assert.equal(bodyList.length, 25);
+
+  // Every body must belong to exactly one group that the index will render,
+  // or it silently disappears from the atlas.
+  const known = new Set(groups.map((group) => group.id));
+  for (const body of bodyList) {
+    assert.ok(known.has(body.group), `${body.id} has unknown group "${body.group}"`);
+  }
+
+  // And the group counts must add up to the list, with no body counted twice.
+  const total = groups.reduce((sum, group) => sum + byGroup(group.id).length, 0);
+  assert.equal(total, bodyList.length, 'a body is missing from every group, or duplicated');
+});
+
+test('Vesta is not passed off as a dwarf planet', async () => {
+  const { bodies, byGroup } = await import('../src/data.mjs');
+  // Vesta is a protoplanet / asteroid. It sat in the dwarf-planet group while
+  // the free-flight page said there are five, so the atlas implied six.
+  assert.ok(!byGroup('dwarf').some((body) => body.id === 'vesta'));
+  assert.equal(bodies.vesta.group, 'small');
+  assert.match(bodies.vesta.type, /PROTOPLANET/);
+});

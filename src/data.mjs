@@ -133,7 +133,7 @@ const raw = [
     texture: 'ceres.jpg',
   },
   {
-    id: 'vesta', name: 'Vesta', symbol: '⚶', group: 'dwarf', kind: 'rocky',
+    id: 'vesta', name: 'Vesta', symbol: '⚶', group: 'small', kind: 'rocky',
     type: 'PROTOPLANET · ASTEROID BELT', tagline: 'A survivor of the early Solar System.',
     blurb: 'Vesta is a differentiated protoplanet — it has an iron core and a basaltic crust, like a small planet. A colossal impact carved the 500 km Rheasilvia basin at its south pole.',
     radius: 262.7, mass: '2.59 × 10²⁰ kg', gravity: 0.22, temp: -20,
@@ -475,6 +475,7 @@ export const groups = [
   { id: 'star', label: 'Star', note: 'Our local anchor' },
   { id: 'planet', label: 'Planets', note: 'Eight worlds in orbit' },
   { id: 'dwarf', label: 'Dwarf planets', note: 'Small, round, contested' },
+  { id: 'small', label: 'Small bodies', note: 'Left over from the beginning' },
   { id: 'moon', label: 'Moons', note: 'Worlds of their own' },
   { id: 'exotic', label: 'Other stars', note: 'Beyond the heliosphere' },
 ];

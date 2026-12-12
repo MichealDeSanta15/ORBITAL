@@ -27,6 +27,7 @@ const PICKER_GROUPS = [
   { id: 'star', label: 'Star' },
   { id: 'planet', label: 'Planets' },
   { id: 'dwarf', label: 'Dwarf planets' },
+  { id: 'small', label: 'Small bodies' },
   { id: 'moon', label: 'Moons' },
   { id: 'exotic', label: 'Other stars' },
 ];
@@ -174,6 +175,7 @@ function selectTarget(id, { fromFlight = false } = {}) {
       ['Star', 'The Sun, 1.989 × 10³⁰ kg'],
       ['Planets', '8'],
       ['Dwarf planets', '5 (Pluto, Ceres, Eris, Haumea, Makemake)'],
+      ['Small bodies', 'Vesta, and a few million siblings'],
       ['Age', '4.568 billion years'],
       ['Light to Neptune', '4 h 10 m'],
       ['Nearest star', 'Proxima Centauri, 4.24 ly'],
