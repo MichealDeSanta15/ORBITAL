@@ -368,3 +368,20 @@ test('every body yields a legible UI accent', async () => {
   // the point, so do not lighten colours that do not need it.
   assert.equal(accentFrom(['#fff3c4', '#ffb03a', '#ff5e1f']), '#fff3c4');
 });
+
+test('offline snapshots reference real files', async () => {
+  const { existence } = await import('node:fs');
+  const { offlineSnapshots } = await import('../src/data/space.mjs');
+  const { existsSync } = await import('node:fs');
+
+  // The APOD fallback paints a bundled image. A wrong path there turns the
+  // offline experience into a broken-image card, which the network path is
+  // specifically designed to avoid.
+  const url = offlineSnapshots.apod.url.replace(/^\.\//, '');
+  assert.ok(existsSync(new URL(`../${url}`, import.meta.url)), `missing ${url}`);
+
+  const neo = offlineSnapshots.neo;
+  assert.ok(neo.count > 0 && neo.items.length > 0);
+  assert.ok(neo.closest.lunar > 0);
+  assert.ok(offlineSnapshots.iss.altitude > 300);
+});

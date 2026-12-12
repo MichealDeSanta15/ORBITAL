@@ -20,6 +20,22 @@
   <link rel="apple-touch-icon" href="./assets/favicon.svg" />
   <link rel="preload" as="image" href="./assets/textures/earth_day.jpg" />
   <link rel="preload" as="image" href="./assets/textures/earth_clouds.jpg" />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebSite",
+    "name": "ORBITAL",
+    "alternateName": "A field guide to the universe",
+    "description": "An interactive atlas of the Solar System and beyond: real planetary imagery, a live Keplerian orrery, gravitational lensing, and the scale of the cosmos.",
+    "about": [
+      { "@type": "Thing", "name": "Solar System" },
+      { "@type": "Thing", "name": "Astronomy" }
+    ],
+    "isAccessibleForFree": true,
+    "inLanguage": "en",
+    "license": "https://opensource.org/licenses/MIT"
+  }
+  </script>
   <link rel="stylesheet" href="./styles/main.css" />
   <!-- Synchronous by necessity: it runs before first paint, so neither the boot
        overlay nor the reveal animations can flash. `js` gates the fade-ins and
@@ -395,6 +411,13 @@
           </dl>
           <p class="hint" id="iss-source">Live from wheretheiss.at</p>
         </div>
+        <div class="live-card" id="live-launch">
+          <p class="eyebrow">NEXT LAUNCH</p>
+          <h4 class="live-title" id="launch-name">—</h4>
+          <p class="live-big" id="launch-count">—</p>
+          <p class="live-desc" id="launch-detail"></p>
+        </div>
+
         <div class="live-card" id="live-neo">
           <p class="eyebrow">NEAR-EARTH OBJECTS TODAY</p>
           <p class="live-big" id="neo-count">—</p>
@@ -574,6 +597,21 @@
     </div>
     <p class="guide-note">Real star positions from Hipparcos and live planet positions from the same orbital model as the orrery.
       AR uses your camera and orientation sensors where the browser allows it; otherwise drag to look around.</p>
+  </dialog>
+
+  <!-- ── Glossary ───────────────────────────────────────────────────────── -->
+  <dialog id="glossary" class="glossary" aria-labelledby="glossary-label">
+    <div class="guide-top">
+      <div>
+        <p class="eyebrow accent">REFERENCE</p>
+        <h2 id="glossary-label" class="display sm">The<br /><em>vocabulary.</em></h2>
+      </div>
+      <button data-close class="icon-btn" aria-label="Close glossary">✕</button>
+    </div>
+    <div class="glossary-search">
+      <input id="glossary-filter" type="search" placeholder="Filter terms…" aria-label="Filter glossary terms" autocomplete="off" />
+    </div>
+    <dl class="glossary-list" id="glossary-list"></dl>
   </dialog>
 
   <noscript>

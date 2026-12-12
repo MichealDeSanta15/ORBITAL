@@ -1413,3 +1413,33 @@ body:has(dialog[open]) { overflow: hidden; }
   .instrument:first-child:nth-last-child(odd),
   .instrument-gauge, .instrument-bars { grid-column: auto; }
 }
+
+/* ══════════════════════════════════════════════════════════════════════════════
+   Glossary
+   ══════════════════════════════════════════════════════════════════════════════ */
+
+.glossary {
+  width: min(620px, 94vw); max-height: 86svh; padding: 0;
+  border: 1px solid var(--line-2); border-radius: var(--radius);
+  background: var(--panel-solid); color: var(--paper);
+  display: grid; grid-template-rows: auto auto 1fr; overflow: hidden;
+}
+.glossary-search { padding: 0 24px 12px; }
+.glossary-search input {
+  width: 100%; background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--line-2); border-radius: 99px;
+  padding: 10px 16px; color: var(--paper); font-size: 13px;
+}
+.glossary-search input:focus { outline: none; border-color: var(--plasma); }
+.glossary-list {
+  margin: 0; padding: 0 24px 22px; overflow-y: auto;
+  display: grid; gap: 0;
+}
+.glossary-entry { padding: 12px 0; border-top: 1px solid var(--line); }
+.glossary-entry:first-child { border-top: 0; }
+.glossary-entry dt {
+  font-family: var(--display); font-size: 15px; letter-spacing: -0.01em;
+  color: var(--paper); margin-bottom: 3px;
+}
+.glossary-full { font-family: var(--mono); font-size: 9px; letter-spacing: 0.08em; color: var(--dim); text-transform: uppercase; }
+.glossary-entry dd { font-size: 12px; line-height: 1.65; color: var(--muted); }

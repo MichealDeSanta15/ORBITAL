@@ -15,7 +15,7 @@
 import esbuild from 'esbuild';
 import { mkdir, rm, cp, readFile, writeFile, stat, readdir } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
-import { existsSync, statSync } from 'node:fs';
+import { existsSync, statSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { resolve, relative, sep } from 'node:path';
 import { gzipSync, brotliCompressSync } from 'node:zlib';
@@ -133,6 +133,27 @@ const mainCssUrl = cssUrl('main.css');
 const exploreCssUrl = cssUrl('explore.css');
 log(`compiled CSS → ${mainCssUrl}`);
 
+/* ── 4b. critical CSS ─────────────────────────────────────────────────────── */
+/*
+ * Inline the rules the first screen needs and load the full stylesheet
+ * asynchronously. This removes the render-blocking request for the stylesheet
+ * — the single largest thing standing between a cold load and first paint.
+ *
+ * The split is deliberately conservative: everything up to the end of the
+ * design tokens, reset, boot overlay and top bar, plus the hero rules.
+ */
+const criticalEnd = (() => {
+  const css = readFileSync(`${out}${mainCssUrl.replace(/^\.\//, '')}`, 'utf8');
+  // Cut on a real section boundary so the inline block never ends mid-rule.
+  // Everything up to "Atlas" covers tokens, reset, type, stage, boot, top bar,
+  // rail, hero, and the shared primitives — i.e. the whole first screen.
+  const marker = css.indexOf('/* ── Atlas ──');
+  if (marker > 0) return css.slice(0, marker);
+  // Minified builds strip comments, so fall back to the end of the hero block.
+  const hero = css.search(/\.scroll-hint\{[^}]*\}/);
+  return hero > 0 ? css.slice(0, hero + css.slice(hero).indexOf('}') + 1) : '';
+})();
+
 /* ── 5. HTML ──────────────────────────────────────────────────────────────── */
 const stamp = (html) => html
   .replace(/\.\/styles\/main\.css/g, mainCssUrl)
@@ -141,10 +162,17 @@ const stamp = (html) => html
   .replace(/\.\/src\/explore\.mjs/g, exploreUrl)
   .replace(/\.\/src\/credits\.mjs/g, creditsUrl);
 
+const inlineCritical = (html) => html.replace(
+  /<link rel="stylesheet" href="(\.\/main-[A-Z0-9]+\.css)" \/>/,
+  (match, href) => `<style>${criticalEnd}</style>\n  <link rel="stylesheet" href="${href}" media="print" onload="this.media='all'" />\n  <noscript><link rel="stylesheet" href="${href}" /></noscript>`,
+);
+
 const pages = ['index.html', 'explore.html', 'credits.html'];
 for (const page of pages) {
   if (!existsSync(`${root}${page}`)) { log(`skipped ${page} (absent)`); continue; }
-  const html = stamp(await readFile(`${root}${page}`, 'utf8'));
+  let html = stamp(await readFile(`${root}${page}`, 'utf8'));
+  // The story page is the cold-entry point; that is where inlining pays.
+  if (page === 'index.html') html = inlineCritical(html);
   await writeFile(`${out}${page}`, html);
   log(`wrote ${page}`);
 }
@@ -272,6 +300,19 @@ self.addEventListener('fetch', (event) => {
 });
 `);
 log('wrote sw.js');
+
+/* ── 7b. dist/ mirror ─────────────────────────────────────────────────────── */
+/*
+ * public/ stays the canonical output for GitLab Pages. dist/ is a byte-for-byte
+ * mirror for hosts and deploy tooling that assume a `dist` directory, created
+ * only for production builds so the dev loop stays fast.
+ */
+if (!dev && !outDir) {
+  const distOut = `${root}dist/`;
+  await rm(distOut, { recursive: true, force: true });
+  await cp(out, distOut, { recursive: true });
+  log('mirrored public/ → dist/');
+}
 
 /* ── 8. compress + report ─────────────────────────────────────────────────── */
 async function walk(dir) {

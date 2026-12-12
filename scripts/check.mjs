@@ -672,6 +672,28 @@ if (mode === 'main') {
       dateInput.value === '2000-01-01', dateInput.value);
   }
 
+  /* Interaction: glossary */
+  if (globalThis.__glossaryOpen) {
+    globalThis.__glossaryOpen();
+    check('glossary opens', $('#glossary')?.hasAttribute('open'));
+    check('glossary lists terms', $$('#glossary-list .glossary-entry').length >= 15,
+      `${$$('#glossary-list .glossary-entry').length} entries`);
+    const filter = $('#glossary-filter');
+    if (filter) {
+      filter.value = 'perihelion';
+      filter.dispatchEvent(new window.Event('input', { bubbles: true }));
+      check('glossary filters down', $$('#glossary-list .glossary-entry').length <= 3,
+        `${$$('#glossary-list .glossary-entry').length} after filter`);
+    }
+    $('#glossary')?.close();
+  }
+
+  /* Interaction: launch countdown */
+  check('the launch card is populated',
+    ($('#launch-name')?.textContent ?? '').length > 3
+    && ($('#launch-count')?.textContent ?? '').length > 1,
+    `${$('#launch-name')?.textContent} in ${$('#launch-count')?.textContent}`);
+
   /* Interaction: article reader */
   const articleTrigger = $('[data-article="horizon"]');
   if (articleTrigger) {

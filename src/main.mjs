@@ -18,6 +18,7 @@ import { SkyView } from './services/sky.mjs';
 import { moonPhase, moonPhaseSvg } from './services/moon.mjs';
 import { initMotion, initMagneticCursor, splitForMotion } from './services/motion.mjs';
 import { factWidgets } from './services/instruments.mjs';
+import { glossary, launches, nextLaunch, untilLaunch, offlineSnapshots } from './data/space.mjs';
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -652,10 +653,14 @@ async function hydrateLive() {
     $('#apod-link').href = apod.hdurl || apod.url;
     $('#apod-link').hidden = false;
   }).catch(() => {
+    // Paint a real, previously-correct picture rather than an error state.
     const card = $('#live-apod');
-    $('.live-media', card)?.classList.remove('skeleton');
-    $('.live-title', card).textContent = 'Astronomy Picture of the Day';
-    $('.live-desc', card).textContent = 'NASA publishes a new image every day. The live feed needs network access — the chapter works either way.';
+    const snapshot = offlineSnapshots.apod;
+    const media = $('.live-media', card);
+    media?.classList.remove('skeleton');
+    if (media) media.innerHTML = `<img src="${snapshot.url}" alt="${snapshot.title}" loading="lazy" />`;
+    $('.live-title', card).textContent = snapshot.title;
+    $('.live-desc', card).textContent = snapshot.explanation.slice(0, 220) + '…';
     $('#apod-link').hidden = true;
   });
 
@@ -670,8 +675,11 @@ async function hydrateLive() {
     $('#neo-list').innerHTML = neo.items.map((item) => `
       <li><span>${item.name}</span><b class="${item.hazardous ? 'risk' : ''}">${item.lunar.toFixed(1)} LD</b></li>`).join('');
   }).catch(() => {
-    $('#neo-count').textContent = '—';
-    $('#neo-desc').textContent = 'The JPL close-approach feed needs network access.';
+    const snapshot = offlineSnapshots.neo;
+    $('#neo-count').textContent = String(snapshot.count);
+    $('#neo-desc').textContent = `Cached: closest approach ${snapshot.closest.name}, ${snapshot.closest.lunar.toFixed(1)} lunar distances.`;
+    $('#neo-list').innerHTML = snapshot.items.map((item) => `
+      <li><span>${item.name}</span><b>${item.lunar.toFixed(1)} LD</b></li>`).join('');
   });
 
   // ISS
@@ -685,7 +693,8 @@ async function hydrateLive() {
     $('#iss-source').textContent = `Live · updated ${new Date(data.timestamp * 1000).toLocaleTimeString()}`;
   };
   loadISS().then(paintISS).catch(() => {
-    $('#iss-source').textContent = 'The ISS position feed needs network access.';
+    paintISS(offlineSnapshots.iss);
+    $('#iss-source').textContent = 'Cached position — live feed unavailable.';
   });
   startISSPolling(paintISS, 8000);
 }
@@ -755,6 +764,7 @@ function wirePalette() {
       go: () => document.getElementById(chapter.id)?.scrollIntoView({ behavior: 'smooth' }),
     })),
     { label: 'Ask ORBITAL', kind: 'Tool', swatch: 'transparent', go: () => $('#guide-open')?.click() },
+    { label: 'Glossary', kind: 'Tool', swatch: 'transparent', go: () => globalThis.__glossaryOpen?.() },
     { label: 'Sky view (AR)', kind: 'Tool', swatch: 'transparent', go: () => $('#sky-open')?.click() },
     { label: 'Field notes · Black holes', kind: 'Article', swatch: 'transparent', go: () => openArticle('horizon') },
     { label: 'Field notes · Star formation', kind: 'Article', swatch: 'transparent', go: () => openArticle('nebula') },
@@ -975,6 +985,8 @@ function wireAll() {
   wireSky();
   wireKeyboard();
   wireMotion();
+  wireGlossary();
+  paintLaunch();
 
   addEventListener('scroll', onScroll, { passive: true });
   addEventListener('resize', () => {
@@ -1345,6 +1357,75 @@ function wireKeyboard() {
         }
     }
   });
+}
+
+/* ══════════════════════════════════════════════════════════════════════════════
+   Glossary
+   ══════════════════════════════════════════════════════════════════════════════ */
+
+function wireGlossary() {
+  const dialog = $('#glossary');
+  const list = $('#glossary-list');
+  const filter = $('#glossary-filter');
+  if (!dialog || !list) return;
+
+  const render = (query = '') => {
+    const needle = query.trim().toLowerCase();
+    const entries = needle
+      ? glossary.filter((entry) => `${entry.term} ${entry.full ?? ''} ${entry.body}`.toLowerCase().includes(needle))
+      : glossary;
+    list.replaceChildren(...entries.map((entry) => {
+      const wrapper = document.createElement('div');
+      wrapper.className = 'glossary-entry';
+      const dt = document.createElement('dt');
+      dt.textContent = entry.term;
+      if (entry.full) {
+        const full = document.createElement('span');
+        full.className = 'glossary-full';
+        full.textContent = entry.full;
+        dt.append(' ', full);
+      }
+      const dd = document.createElement('dd');
+      dd.textContent = entry.body;
+      wrapper.append(dt, dd);
+      return wrapper;
+    }));
+    if (!entries.length) {
+      const empty = document.createElement('p');
+      empty.className = 'hint';
+      empty.textContent = 'No term matches that.';
+      list.replaceChildren(empty);
+    }
+  };
+
+  filter?.addEventListener('input', () => render(filter.value));
+
+  const open = () => {
+    render(filter?.value ?? '');
+    dialog.showModal();
+    setTimeout(() => filter?.focus(), 40);
+  };
+  $('#glossary-open')?.addEventListener('click', open);
+  // Reachable from the palette too.
+  globalThis.__glossaryOpen = open;
+  render();
+}
+
+/** The next launch, clearly dated because it is not a live feed. */
+function paintLaunch() {
+  const launch = nextLaunch(new Date());
+  if (!launch) return;
+  const name = $('#launch-name');
+  const count = $('#launch-count');
+  const detail = $('#launch-detail');
+  if (name) name.textContent = launch.name;
+  if (count) count.textContent = untilLaunch(launch.when, new Date()) ?? 'Launched';
+  if (detail) {
+    const when = launch.when.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+    const asOf = new Date(`${launches.asOf}T12:00:00Z`)
+      .toLocaleDateString('en-GB', { month: 'short', year: 'numeric' });
+    detail.textContent = `${launch.detail} · ${when} · schedule as of ${asOf}`;
+  }
 }
 
 function renderCompare() {
