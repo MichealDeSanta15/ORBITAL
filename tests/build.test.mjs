@@ -106,6 +106,44 @@ test('the service worker precaches files that exist', { skip: !built }, async ()
   assert.ok(sw.includes("url.origin !== location.origin"), 'worker must not cache cross-origin API calls');
 });
 
+test('the offline shell covers every page, chunk and font', { skip: !built }, async () => {
+  const sw = await readFile(join(out, 'sw.js'), 'utf8');
+  const shell = JSON.parse(sw.match(/const SHELL = (\[[^\]]+\]);/)[1]);
+
+  // Every page must boot from cache, bundling included.
+  for (const page of ['index.html', 'explore.html', 'credits.html']) {
+    assert.ok(shell.includes(`./${page}`), `offline shell is missing ${page}`);
+  }
+
+  // Every emitted chunk and font must be precached: the bundles import them,
+  // so a missing chunk turns an offline visit into a blank page.
+  const files = await readdir(out);
+  const find = async (dir) => (await readdir(join(out, dir)).catch(() => []))
+    .map((file) => `${dir}/${file}`);
+
+  const code = [...files, ...(await find('chunks'))]
+    .filter((file) => /\.(js|css)$/.test(file))
+    // The worker cannot meaningfully precache itself, and its own fetch
+    // handler explicitly skips it.
+    .filter((file) => file !== 'sw.js');
+
+  for (const file of code) {
+    assert.ok(shell.includes(`./${file}`), `offline shell is missing ${file}`);
+  }
+
+  // Fonts are emitted hashed at the root by the CSS pipeline.
+  const fonts = files.filter((file) => file.endsWith('.woff2'));
+  assert.ok(fonts.length >= 4, `expected at least 4 self-hosted fonts, found ${fonts.length}`);
+  for (const font of fonts) {
+    assert.ok(shell.includes(`./${font}`), `offline shell is missing ${font}`);
+  }
+
+  // …and there must be exactly one copy of each, not a hashed *and* a verbatim
+  // set. Two copies is 120 KB of dead weight in every deploy.
+  const strayFonts = await readdir(join(out, 'assets/fonts')).catch(() => []);
+  assert.equal(strayFonts.length, 0, `fonts were copied verbatim as well as hashed: ${strayFonts.join(', ')}`);
+});
+
 test('both pages register the service worker', { skip: !built }, async () => {
   const files = await readdir(out);
   const chunks = files.filter((f) => /\.js$/.test(f));

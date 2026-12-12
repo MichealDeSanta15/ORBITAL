@@ -672,12 +672,31 @@ function openArticle(key) {
   if (!article) return;
   $('#article-tag').textContent = article.tag;
   $('#article-title').textContent = article.title;
-  $('#article-body').innerHTML = article.body.split('\n\n').map((para) => `<p>${para}</p>`).join('');
+
+  // Build paragraphs as nodes: the prose contains comparisons like "< 1%" and
+  // dashes, and it must never be parsed as markup.
+  const body = $('#article-body');
+  body.replaceChildren(...article.body.split('\n\n').map((paragraph) => {
+    const node = document.createElement('p');
+    node.textContent = paragraph;
+    return node;
+  }));
+
   $('#article-source').href = article.url;
+
   const figure = $('#article-figure');
   if (article.image) {
-    figure.innerHTML = `<img src="./assets/textures/${article.image}" alt="${article.title}" loading="lazy" /><figcaption>${article.title}</figcaption>`;
-  } else figure.innerHTML = '';
+    const image = document.createElement('img');
+    image.src = `./assets/textures/${article.image}`;
+    image.alt = article.title;
+    image.loading = 'lazy';
+    const caption = document.createElement('figcaption');
+    caption.textContent = article.title;
+    figure.replaceChildren(image, caption);
+  } else {
+    figure.replaceChildren();
+  }
+
   articleDialog().showModal();
 }
 

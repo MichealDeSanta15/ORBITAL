@@ -15,7 +15,7 @@
 import esbuild from 'esbuild';
 import { mkdir, rm, cp, readFile, writeFile, stat, readdir } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
-import { existsSync } from 'node:fs';
+import { existsSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { gzipSync, brotliCompressSync } from 'node:zlib';
 
@@ -44,8 +44,12 @@ await mkdir(out, { recursive: true });
 log('cleaned public/');
 
 /* ── 2. copy static assets ────────────────────────────────────────────────── */
-await cp(`${root}assets`, `${out}assets`, { recursive: true });
-log('copied assets/');
+// Fonts are handled by esbuild's CSS pipeline (hashed, cache-busted, and the
+// only copies actually referenced by the stylesheet), so they are skipped here
+// to avoid shipping a second, unreferenced set.
+const skipFonts = (source) => !source.includes('/assets/fonts/');
+await cp(`${root}assets`, `${out}assets`, { recursive: true, filter: skipFonts });
+log('copied assets/ (fonts via the CSS bundle)');
 
 /* ── 3. bundle ────────────────────────────────────────────────────────────── */
 const build = await esbuild.build({
@@ -164,14 +168,44 @@ await writeFile(`${out}manifest.webmanifest`, JSON.stringify({
 
 /* ── 7. service worker ────────────────────────────────────────────────────── */
 const version = createHash('sha256')
-  .update(JSON.stringify([mainUrl, mainCssUrl, new Date().toDateString()]))
+  .update(JSON.stringify([mainUrl, exploreUrl, creditsUrl, mainCssUrl, new Date().toDateString()]))
   .digest('hex').slice(0, 10);
 
-const shell = [
+/*
+ * The shell is every file needed to boot each page with no network. Deriving it
+ * from the actual build output rather than hand-listing it means a new chunk or
+ * font can never be silently left out of the offline cache — which is exactly
+ * how the first version shipped "offline support" that only covered one page.
+ *
+ * Two metafiles are needed: esbuild emits JS chunks from the script build and
+ * the woff2 files from the CSS build, so neither one alone is complete.
+ */
+const emittedUrls = (metafile) => Object.keys(metafile?.outputs ?? {})
+  .filter((file) => /(^|\/)public\//.test(file.replace(/\\/g, '/')))
+  .map(toUrl)
+  .filter((url) => /\.(js|css|woff2|svg)$/.test(url));
+
+const emitted = [...new Set([
+  ...emittedUrls(build.metafile),
+  ...emittedUrls(cssResult.metafile),
+])];
+
+const shell = [...new Set([
   './', './index.html', './explore.html', './credits.html',
-  mainCssUrl, mainUrl,
+  mainCssUrl, mainUrl, exploreUrl, creditsUrl,
+  ...emitted,
+  // The two textures the first screen loads before any interaction.
   './assets/textures/earth_day.jpg', './assets/textures/earth_clouds.jpg',
-];
+  './assets/favicon.svg',
+])].filter((url) => url === './' || !/\.(js|css|woff2|svg)$/.test(url)
+  || existsSync(`${out}${url.replace(/^\.\//, '')}`));
+
+const textBytes = shell.reduce((sum, url) => {
+  const file = `${out}${url.replace(/^\.\//, '')}`;
+  if (/\.(js|css|woff2|svg)$/.test(url) && existsSync(file)) return sum + statSync(file).size;
+  return sum;
+}, 0);
+log(`shell: ${shell.length} files, ${kb(textBytes)} of code + fonts`);
 
 await writeFile(`${out}sw.js`, `/* ORBITAL v2 — offline shell + cache-first immutable assets. */
 const VERSION = '${version}';
