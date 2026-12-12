@@ -439,6 +439,12 @@ export class NebulaScene {
     this.starfield = await stage.createStarField({ scale: 600, brightness: 0.55 });
     this.root.add(this.starfield);
 
+    // Layered additive noise shells. A ray-marched volume was attempted and
+    // abandoned: the half-res pass needed its own render target, the composite
+    // pass silently dropped the texture reference (ShaderPass clones uniforms),
+    // and once it did render the tuning was a knife-edge between invisible and
+    // blown-out white. At this viewing distance the parallax between shells
+    // reads as depth for a fraction of the cost.
     const makeCloudShader = (hue) => new THREE.ShaderMaterial({
       uniforms: {
         uTime: { value: 0 }, uHue: { value: new THREE.Color(hue) },

@@ -339,6 +339,7 @@ const FINAL_FRAG = /* glsl */`
   }
 `;
 
+
 /* ────────────────────────────── the stage ────────────────────────────────── */
 
 export class Stage {
