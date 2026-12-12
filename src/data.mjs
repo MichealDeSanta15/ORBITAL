@@ -505,8 +505,6 @@ export const chapters = [
   { id: 'beyond', n: '10', label: 'Beyond', scene: 'beyond', title: 'DREAM INFINITE' },
 ];
 
-export const chapterNames = chapters.map((c) => c.label.toUpperCase());
-
 /* ─── Deep field annotations ──────────────────────────────────────────────── */
 
 export const cosmicLadder = [

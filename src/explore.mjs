@@ -5,7 +5,7 @@
  * major moons and three nearby stars, laid out from real orbital elements for
  * today's date. Everything is pickable; the camera tweens between targets.
  */
-import { bodies, byGroup, bodyList } from './data.mjs';
+import { bodies, byGroup } from './data.mjs';
 import { Stage } from './engine/stage.mjs';
 import { Flight, AU_UNITS } from './engine/flight.mjs';
 import { registerServiceWorker } from './services/pwa.mjs';
