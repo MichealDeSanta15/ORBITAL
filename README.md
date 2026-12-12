@@ -124,7 +124,7 @@ committed to the repo (they explain this and exit cleanly elsewhere).
 ### Verifying
 
 ```bash
-npm test         # 42 unit tests: data integrity, orbital maths, build output, server
+npm test         # 44 unit tests: data integrity, orbital maths, build output, server
 npm run check    # boots all three pages in jsdom and drives the UI (no browser needed)
 npm run verify   # build + test + check, in the order CI runs them
 ```

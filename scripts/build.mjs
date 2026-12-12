@@ -17,12 +17,18 @@ import { mkdir, rm, cp, readFile, writeFile, stat, readdir } from 'node:fs/promi
 import { createHash } from 'node:crypto';
 import { existsSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { resolve, relative, sep } from 'node:path';
 import { gzipSync, brotliCompressSync } from 'node:zlib';
 import { isFontFile } from './lib/paths.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-const out = `${root}public/`;
 const dev = process.argv.includes('--dev');
+
+// Allow `--out <dir>` so the test suite can build into a scratch directory
+// instead of clobbering public/, which it asserts against separately.
+const outArg = process.argv.indexOf('--out');
+const outDir = outArg !== -1 && process.argv[outArg + 1] ? process.argv[outArg + 1] : null;
+const out = outDir ? `${resolve(outDir)}${sep}` : `${root}public/`;
 
 const t0 = Date.now();
 const log = (message) => console.log(`  ${message}`);
@@ -32,17 +38,20 @@ const kb = (n) => `${(n / 1024).toFixed(0)} KB`;
  * esbuild reports metafile paths relative to the working directory, e.g.
  * `../../../Users/…/public/main-ABC.js`. Reduce any absolute or relative path
  * to a URL relative to the output root.
+ *
+ * This must be relative to `out`, not to a hardcoded "public/" — otherwise a
+ * project folder or --out directory with a different name makes every chunk
+ * collapse to its bare filename and vanish from the offline shell.
  */
 const toUrl = (file) => {
-  const normal = file.replace(/\\/g, '/');
-  const index = normal.lastIndexOf('public/');
-  return './' + normal.slice(index === -1 ? normal.lastIndexOf('/') + 1 : index + 7);
+  const relativePath = relative(out, resolve(file)).replace(/\\/g, '/');
+  return './' + relativePath;
 };
 
 /* ── 1. clean ─────────────────────────────────────────────────────────────── */
 await rm(out, { recursive: true, force: true });
 await mkdir(out, { recursive: true });
-log('cleaned public/');
+log(`cleaned ${relative(root, out) || out}`);
 
 /* ── 2. copy static assets ────────────────────────────────────────────────── */
 // Fonts are handled by esbuild's CSS pipeline (hashed, cache-busted, and the
@@ -66,7 +75,12 @@ const build = await esbuild.build({
   splitting: true,
   outdir: out,
   entryNames: dev ? '[name]' : '[name]-[hash]',
-  chunkNames: dev ? 'chunks/[name]' : 'chunks/[name]-[hash]',
+  // Chunks must always carry a hash. Entry names are unique by construction,
+  // but esbuild names every shared split chunk "chunk", so in dev (no hash) two
+  // of them collide: "Two output files share the same path but have different
+  // contents: public/chunks/chunk.js". The production build happened to hide
+  // this because [hash] disambiguated them.
+  chunkNames: 'chunks/[name]-[hash]',
   assetNames: 'assets/[name]-[hash]',
   minify: !dev,
   sourcemap: dev ? 'inline' : false,
@@ -182,10 +196,13 @@ const version = createHash('sha256')
  * Two metafiles are needed: esbuild emits JS chunks from the script build and
  * the woff2 files from the CSS build, so neither one alone is complete.
  */
+// Belt and braces: esbuild's metafile also lists inputs, and `outputs` may
+// include anything else it decides to emit (e.g. a .map). Keep only files that
+// really exist under out, then keep only the kinds the shell needs.
 const emittedUrls = (metafile) => Object.keys(metafile?.outputs ?? {})
-  .filter((file) => /(^|\/)public\//.test(file.replace(/\\/g, '/')))
   .map(toUrl)
-  .filter((url) => /\.(js|css|woff2|svg)$/.test(url));
+  .filter((url) => /\.(js|css|woff2|svg)$/.test(url))
+  .filter((url) => existsSync(`${out}${url.replace(/^\.\//, '')}`));
 
 const emitted = [...new Set([
   ...emittedUrls(build.metafile),
