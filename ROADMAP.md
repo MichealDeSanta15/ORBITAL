@@ -19,7 +19,11 @@ Last updated: after the editorial/motion overhaul and the nebula revert.
 | Glossary, launches, offline snapshots | Complete |
 | Motion layer, editorial type, aurora, marquee, bento | Complete |
 | Build (esbuild, PWA, critical CSS, `dist/`, JSON-LD) | Complete |
-| Tests | 62 unit + 3 jsdom harnesses (105 runtime checks) |
+| Tests | 64 unit + 3 jsdom harnesses (110 runtime checks) |
+| Hotspots | 40 annotations across **all 25 bodies** |
+| Deep links | `#atlas/mars`, `#orrery/2030-06-01`, `#ladder/6` |
+| Constellations | 12 figures in the sky view |
+| Orrery timeline | 16 missions, 1957–2035, scrubmable |
 
 ### Known gaps — stated plainly
 
@@ -27,11 +31,9 @@ Last updated: after the editorial/motion overhaul and the nebula revert.
    looking and cheaper; the raymarch was unreproducible and cost 34 fps.
 2. **Per-scene code splitting.** The bundle splits by module (three / data /
    hipparcos / app), not per scene. See "Deliberately not doing" below.
-3. **Atlas hotspots cover four bodies.** Mars, Moon, Mercury, Venus. The other
-   twenty-one have no surface annotations.
-4. **AR is a camera overlay, not spatial.** It draws the sky over a video feed
+3. **AR is a camera overlay, not spatial.** It draws the sky over a video feed
    with device orientation. There is no hit-testing, no anchoring to surfaces.
-5. **Push is blocked.** 45 commits sit on local `main`; no credentials on this
+4. **Push is blocked.** 49 commits sit on local `main`; no credentials on this
    machine.
 
 ---
@@ -42,13 +44,11 @@ Last updated: after the editorial/motion overhaul and the nebula revert.
 **Effort: minutes.** Push the branch. Every improvement below is worth less than
 a deployed site. Needs a PAT or a manual `git push`.
 
-### 2. Fill in hotspots for the rest of the atlas
-**Effort: half a day.** The projection, back-face culling and fade already work
-(`AtlasScene.paintHotspots`); this is data entry. Add 2–3 features per body:
-Valles Marineris, Maat Mons, Great Red Spot, Gusev, Jezero, Sputnik Planitia,
-the Herschel crater on Mimas. Highest visible return per hour of work.
-
-Risk: none — it is a coordinates table.
+### 2. ~~Fill in hotspots for the rest of the atlas~~ — done
+40 annotations across all 25 bodies, from Olympus Mons and Jezero to Loki
+Patera, Kraken Mare, Verona Rupes, Sputnik Planitia and the flare zone on
+Proxima. A test asserts every body has at least one named, described,
+in-range annotation.
 
 ### 3. Accessibility and performance audit with real tooling
 **Effort: one day.** Everything so far has been verified by a jsdom harness and
@@ -60,39 +60,43 @@ one Chromium build on integrated graphics. Still unverified:
 
 Risk: low. This is measurement, not design.
 
-### 4. Actually test the browser suite in CI
-**Effort: half a day.** `tests/browser/` exists and is rewritten for the v2 DOM,
-but it has only ever been verified by inspection. Run it once against a real
-Chromium and fix whatever it catches — it is the only test that exercises the
-WebGL path end to end.
+### 4. Actually test the browser suite in CI — attempted, still blocked
+**Status: partially investigated.** The suite has been run against a real
+Chromium and the page works there (10 rail buttons, 60 fps), but
+`@playwright/test` itself stalls before emitting a single line on this machine,
+even with `launchOptions.executablePath` pointed at a working browser. Direct
+`playwright-core` scripting against the same binary works fine, so the problem
+is the runner, not the app. Needs a machine with the managed browser download.
 
-Risk: unknown failures. That is the point.
+One real bug came out of the attempt anyway: `await stage.warmUp()` had no
+timeout. Under SwiftShader the first composite took long enough that the boot
+overlay never lifted — 10.9 s to dismiss, and unbounded on a slower device. It
+is now raced against a 4 s ceiling, so the reveal can never depend on a
+software renderer finishing a full post-processing compile.
 
 ---
 
 ## Next: meaningful features
 
-### 5. Per-body surface annotations as a first-class layer
-Beyond hotspots: a "surface" mode where the globe becomes an explorable map —
-click a feature, get its fact, its scale, and a comparison to something on
-Earth. Olympus Mons is 21.9 km; Everest is 8.8. That comparison is the thing
-people remember.
+### 5. Make the hotspots interactive
+~~Annotations exist for every body.~~ The next step is making them *do*
+something: click a hotspot for its fact and a size comparison against
+something on Earth. Olympus Mons is 21.9 km; Everest is 8.8. That comparison is
+the thing people remember, and right now the note is only a `title` attribute.
 
-### 6. A real orrery timeline
-The orrery scrubs dates today, but nothing shows *history*: when each mission
-launched and where the planets were. Add a second scrubber for mission events
-and let the two run together. This is the educational payoff the current orrery
-stops short of.
+### 6. ~~A real orrery timeline~~ — done
+16 missions as bars spanning their operational windows on a 1957–2035 axis,
+with a cursor tracking the orrery date, a caption naming what was flying, and
+click-to-scrub. The obvious next layer is *where* each mission was — plotting
+its target on the same axis as the planet.
 
-### 7. Constellations in the sky view
-The sky view has real star positions but no figures. Add ~20 constellation line
-sets (public domain, small) so the view is navigable to someone who does not
-know the sky.
+### 7. ~~Constellations in the sky view~~ — done
+12 figures, re-projected for the observer, so the sky is navigable to someone
+who does not know it.
 
-### 8. Shareable deep links
-`explore.html#mars` works. Nothing else does. Add URL state for: selected body,
-orrery date, ladder rung, sky location. Then "share this view" becomes real
-rather than a screenshot.
+### 8. ~~Shareable deep links~~ — done
+`#atlas/mars`, `#orrery/2030-06-01`, `#ladder/6`. Restores on load and rewrites
+on interaction. Remaining: sky-view location and free-flight target.
 
 ---
 

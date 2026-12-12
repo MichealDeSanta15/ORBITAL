@@ -316,10 +316,30 @@ export class AtlasScene {
     this.introT = 0;
   }
 
+  /** One small panel, reused, anchored to whichever annotation was clicked. */
+  showHotspotNote(spot, anchor) {
+    if (!this.notePanel) {
+      this.notePanel = document.createElement('div');
+      this.notePanel.className = 'hotspot-note';
+      this.notePanel.setAttribute('role', 'status');
+      this.hotspotLayer.append(this.notePanel);
+      // A single document listener closes it; stopPropagation on the button
+      // keeps the click that opened it from closing it again.
+      this._closeNote = () => { if (this.notePanel) this.notePanel.classList.remove('show'); };
+      document.addEventListener('click', this._closeNote);
+    }
+    this.notePanel.innerHTML = `<b>${spot.name}</b><span>${spot.note}</span>`;
+    const rect = anchor.getBoundingClientRect();
+    this.notePanel.style.left = `${rect.left + rect.width / 2}px`;
+    this.notePanel.style.top = `${rect.bottom + 10}px`;
+    this.notePanel.classList.add('show');
+  }
+
   /** Remove every hotspot label (on body change or teardown). */
   clearHotspots() {
     for (const node of this.hotspotNodes?.values() ?? []) node.remove();
     this.hotspotNodes?.clear();
+    this.notePanel?.classList.remove('show');
   }
 
   /**
@@ -372,10 +392,16 @@ export class AtlasScene {
       seen.add(spot.name);
       let node = this.hotspotNodes.get(spot.name);
       if (!node) {
-        node = document.createElement('div');
+        node = document.createElement('button');
+        node.type = 'button';
         node.className = 'hotspot';
         node.innerHTML = `<span class="hotspot-dot"></span><span class="hotspot-label">${spot.name}</span>`;
-        node.title = spot.note;
+        // The note is shown in a popover on click rather than a title tooltip:
+        // tooltips are unavailable to touch and awkward for keyboard users.
+        node.addEventListener('click', (event) => {
+          event.stopPropagation();
+          this.showHotspotNote(spot, node);
+        });
         this.hotspotLayer.append(node);
         this.hotspotNodes.set(spot.name, node);
       }
@@ -433,6 +459,7 @@ export class AtlasScene {
   }
 
   dispose() {
+    if (this._closeNote) document.removeEventListener('click', this._closeNote);
     this.hotspotLayer?.remove();
     this.unbindDrag();
     this.stage.scene.remove(this.root);

@@ -138,8 +138,15 @@ async function init() {
 
   // Compile every shader and draw one frame behind the boot overlay. Without
   // this the first visible frame pays for all the shader compilation at once.
+  //
+  // Bounded: on a software renderer (SwiftShader, remote desktops, weak GPUs)
+  // the first composite can take tens of seconds, and an unbounded await here
+  // leaves the boot overlay up forever. The reveal must never depend on it.
   setProgress(0.9, 'Preparing the instrument…');
-  await stage.warmUp();
+  await Promise.race([
+    stage.warmUp(),
+    new Promise((resolve) => setTimeout(resolve, 4000)),
+  ]);
 
   stage.start();
   stage.startAdaptive();
