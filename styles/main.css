@@ -1905,13 +1905,30 @@ body:has(dialog[open]) { overflow: hidden; }
   text-align: left;
   padding-bottom: clamp(24px, 9vh, 90px);
   padding-left: clamp(8px, 3vw, 44px);
-  background: radial-gradient(ellipse 74% 62% at 24% 82%,
-    rgba(4, 6, 10, 0.94) 0%,
-    rgba(4, 6, 10, 0.68) 52%,
-    rgba(4, 6, 10, 0) 82%);
+  /* The disk is bright enough to sit behind the headline. The scrim is drawn
+     on a fixed pseudo-element rather than on the beat itself: the beat is only
+     as wide as the text column, so a gradient on it cut off with a visible
+     vertical edge. */
+  background: none;
+  border-radius: 0;
 }
 #horizon .beat .body { max-width: 46ch; }
 #horizon .beat .display { max-width: 16ch; }
 
 /* And the visual is nudged up so it clears the copy block. */
 #horizon .deep-track { height: min(74svh, 720px); }
+
+#horizon .beat::before {
+  content: '';
+  position: fixed; inset: 0; z-index: -1;
+  background: radial-gradient(ellipse 100% 92% at 22% 86%,
+    rgba(3, 5, 9, 0.95) 0%,
+    rgba(3, 5, 9, 0.82) 38%,
+    rgba(3, 5, 9, 0.42) 60%,
+    rgba(3, 5, 9, 0.1) 78%,
+    rgba(3, 5, 9, 0) 92%);
+  opacity: 0;
+  transition: opacity 0.55s var(--ease);
+  pointer-events: none;
+}
+#horizon .beat.active::before { opacity: 1; }

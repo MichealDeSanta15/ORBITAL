@@ -813,7 +813,7 @@ export class HorizonScene {
             float transmittance = 1.0;
             bool captured = false;
 
-            const int STEPS = 56;
+            const int STEPS = 110;
             for (int i = 0; i < STEPS; i++) {
               float r2 = dot(pos, pos);
               float r = sqrt(r2);
@@ -823,7 +823,7 @@ export class HorizonScene {
               if (r > 90.0 && dot(pos, vel) > 0.0) break;
 
               // Adaptive step: fine near the hole, coarse far out.
-              float dt = clamp(r * 0.055, 0.012, 1.15);
+              float dt = clamp(r * 0.035, 0.008, 0.85);
 
               vec3 prev = pos;
               vec3 accel = -1.5 * h2 * pos / (r2 * r2 * r);
@@ -838,42 +838,55 @@ export class HorizonScene {
 
                 if (rr > uDiskInner && rr < uDiskOuter) {
                   float radial = (rr - uDiskInner) / (uDiskOuter - uDiskInner);
-
-                  // Disk turbulence, stretched along the orbit.
                   float ang = atan(hit.z, hit.x);
-                  float turb = fbm2(vec2(ang * 2.6 + rr * 0.35, rr * 1.1 - uTime * 0.12));
-                  float lanes = smoothstep(0.25, 0.75, turb);
 
-                  // Temperature: white-hot inside, deep orange outside.
-                  vec3 hot  = vec3(1.0, 0.93, 0.78);
-                  vec3 warm = vec3(1.0, 0.58, 0.16);
-                  vec3 cool = vec3(0.66, 0.16, 0.03);
-                  vec3 diskCol = mix(hot, warm, smoothstep(0.0, 0.30, radial));
-                  diskCol = mix(diskCol, cool, smoothstep(0.30, 1.0, radial));
+                  // Filaments run *along* the orbit, with only gentle radial
+                  // banding. Strong concentric rings read as knit fabric; along-
+                  // orbit streaks read as plasma.
+                  float streak = fbm2(vec2(ang * 30.0 + rr * 0.7, rr * 2.0 - uTime * 0.35));
+                  float fine   = noise2(vec2(ang * 110.0 + rr * 2.0, rr * 12.0 - uTime * 1.1));
+                  float rings  = 0.5 + 0.5 * sin(rr * 26.0 + streak * 9.0);
+                  // Very fine concentric arcs, low amplitude: this is the
+                  // diffraction-grating texture in the reference. Coarse or
+                  // high-contrast versions of it read as knit fabric instead.
+                  float ringsFine = 0.5 + 0.5 * sin(rr * 165.0 - streak * 14.0);
 
-                  // Orbital velocity (Keplerian, in r_s = 1 units).
+                  // Contrast is deliberately narrow: 0.4 → 1.0, not 0 → 1.
+                  float lanes = mix(0.42, 1.0, smoothstep(0.25, 0.8, streak));
+                  float filaments = lanes
+                    * (0.85 + 0.15 * fine)
+                    * (0.92 + 0.08 * rings)
+                    * (0.9 + 0.1 * ringsFine);
+
+                  // Temperature: white-hot at the inner edge, deep red outside.
+                  vec3 hot  = vec3(1.0, 0.97, 0.90);
+                  vec3 warm = vec3(1.0, 0.72, 0.32);
+                  vec3 cool = vec3(0.85, 0.22, 0.03);
+                  vec3 deep = vec3(0.35, 0.06, 0.01);
+                  vec3 diskCol = mix(hot, warm, smoothstep(0.0, 0.18, radial));
+                  diskCol = mix(diskCol, cool, smoothstep(0.18, 0.62, radial));
+                  diskCol = mix(diskCol, deep, smoothstep(0.62, 1.0, radial));
+
+                  // A bright, narrow inner rim just outside the ISCO.
+                  float innerRim = exp(-pow((radial - 0.04) / 0.07, 2.0));
+                  diskCol += vec3(1.0, 0.95, 0.85) * innerRim * 1.4;
+
+                  // Orbital velocity (Keplerian, r_s = 1 units).
                   float vmag = sqrt(0.5 / max(rr, 1.5));
                   vec3 vdir = normalize(vec3(-hit.z, 0.0, hit.x));
                   float approach = dot(vdir, -normalize(vel));
-                  // Relativistic beaming: approaching side brighter.
-                  float gamma = inversesqrt(max(0.05, 1.0 - vmag * vmag));
-                  float doppler = pow(1.0 / max(0.1, 1.0 - vmag * approach), 2.2);
-                  // Gravitational redshift dims the inner edge.
+                  float doppler = pow(1.0 / max(0.1, 1.0 - vmag * approach), 2.4);
                   float redshift = sqrt(max(0.0, 1.0 - 1.0 / max(rr, 1.01)));
 
-                  float brightness = (0.35 + 0.85 * lanes) * doppler * redshift;
-                  diskCol *= brightness * 1.5;
+                  float brightness = filaments * doppler * redshift;
+                  diskCol *= brightness * 3.1;
 
-                  // Fade the outer edge so the disk has no hard rim.
-                  diskCol *= 1.0 - smoothstep(0.72, 1.0, radial);
+                  // Soft outer edge only — the inner edge stays sharp.
+                  diskCol *= 1.0 - smoothstep(0.82, 1.0, radial);
 
-                  // The disk is optically thick: after one pass the ray is
-                  // essentially opaque. Without strong absorption, rays that
-                  // graze the photon sphere cross the plane several times and
-                  // smear a grey haze over what should be a black shadow.
-                  float density = 0.75 + 0.25 * lanes;
+                  float density = clamp(0.55 + 0.45 * filaments, 0.0, 1.0);
                   emission += diskCol * transmittance * density;
-                  transmittance *= clamp(1.0 - density * 0.95, 0.0, 1.0);
+                  transmittance *= clamp(1.0 - density * 0.9, 0.0, 1.0);
                   if (transmittance < 0.02) break;
                 }
               }
@@ -974,7 +987,7 @@ export class HorizonScene {
     stage.setSunDirection(-1, 0.1, 0.2);
     // Slightly above the disk plane, so the near edge is seen at the angle the
     // film used rather than edge-on.
-    this.entryZ = 20;
+    this.entryZ = 22;
     stage.camera.position.set(0, 2.2, this.entryZ);
     stage.camera.lookAt(0, 0, 0);
   }
@@ -999,15 +1012,17 @@ export class HorizonScene {
     // fills the frame.
     stage.camera.position.set(
       Math.sin(time * 0.07) * (1 - p) * 0.8,
-      3.4 - eased * 1.0,
-      this.entryZ - eased * (this.entryZ - 12.0),
+      1.4 - eased * 0.7,
+      this.entryZ - eased * (this.entryZ - 13.5),
     );
-    stage.camera.lookAt(0, 0, 0);
+    // Aim below the hole so it sits in the upper half of the frame: the copy
+    // occupies the lower left, and a centred subject was hidden behind it.
+    stage.camera.lookAt(0, -2.0 + eased * 1.1, 0);
 
     const uniforms = this.sky.material.uniforms;
     uniforms.uCameraPos.value.copy(stage.camera.position);
     uniforms.uTime.value = time;
-    uniforms.uExposure.value = 0.95 + eased * 0.15;
+    uniforms.uExposure.value = 1.15 + eased * 0.2;
     // Inside the horizon the shader has nothing to show; fade it out.
     uniforms.uInside.value = inside > 0.02 ? 1 : 0;
 
