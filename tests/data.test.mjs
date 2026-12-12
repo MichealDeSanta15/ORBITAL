@@ -250,3 +250,32 @@ test('explore.html loads only files that exist', async () => {
     assert.ok(existsSync(new URL(`../${file}`, import.meta.url)), `explore.html references missing ${file}`);
   }
 });
+
+/* ── Free-flight distance mapping ─────────────────────────────────────────── */
+
+test('the free-flight HUD can invert the orbit layout exactly', async () => {
+  const { orbitRadius, AU_UNITS } = await import('../src/engine/flight.mjs');
+
+  // True scale must preserve orbital ratios — that is the entire promise of the
+  // toggle. Neptune:Earth has to come out at 30.07, not "roughly thirty".
+  const ratio = orbitRadius(30.07, false) / orbitRadius(1, false);
+  assert.ok(Math.abs(ratio - 30.07) < 1e-9, `true-scale ratio was ${ratio}`);
+
+  // Compressed mode is a power law; Mercury must still sit outside the Sun.
+  assert.ok(orbitRadius(0.307, true) > 7, 'Mercury would be inside the Sun');
+  assert.ok(orbitRadius(30.07, true) < 120, 'compressed Neptune is off screen');
+  assert.ok(orbitRadius(30.07, true) > orbitRadius(1, true), 'compressed order is wrong');
+
+  // The HUD reports AU by inverting whichever mapping is active. It has to
+  // round-trip, or the range readout is fiction.
+  for (const compressed of [true, false]) {
+    for (const au of [0.05, 0.387, 1, 5.2, 30.07, 67]) {
+      const units = orbitRadius(au, compressed);
+      const back = compressed
+        ? Math.pow(Math.max(0, units - 6) / 10, 1 / 0.55)
+        : units / AU_UNITS;
+      assert.ok(Math.abs(back - au) < 1e-6,
+        `${au} AU round-tripped to ${back} (compressed=${compressed})`);
+    }
+  }
+});

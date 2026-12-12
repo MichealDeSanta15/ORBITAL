@@ -7,7 +7,7 @@
  */
 import { bodies, byGroup, bodyList } from './data.mjs';
 import { Stage } from './engine/stage.mjs';
-import { Flight } from './engine/flight.mjs';
+import { Flight, AU_UNITS } from './engine/flight.mjs';
 import { registerServiceWorker } from './services/pwa.mjs';
 
 const $ = (selector, root = document) => root.querySelector(selector);
@@ -225,9 +225,14 @@ function paintHud() {
   const target = flight.rig.target;
   const distance = camera.position.distanceTo(target);
 
-  // Range: displayed in AU-ish terms, scaled so the numbers mean something.
-  const au = (distance / 62) * 4.5;
-  $('#hud-range').textContent = au < 0.01 ? `${(au * 1.496e8).toFixed(0)} km` : `${au.toFixed(2)} AU`;
+  // Convert the camera's scene-space distance back into AU using the same
+  // mapping the layout uses, so the readout means something in both modes.
+  const au = flight.compressed
+    ? Math.pow(Math.max(0, distance - 6) / 10, 1 / 0.55)
+    : distance / AU_UNITS;
+  $('#hud-range').textContent = au < 0.01
+    ? `${(au * 1.496e8).toFixed(0)} km`
+    : `${au.toFixed(2)} AU`;
 
   const focus = flight.focusId;
   if (focus !== 'system') {

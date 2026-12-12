@@ -11,10 +11,24 @@ import { bodies, orbitalPosition } from '../data.mjs';
 
 const easeInOut = (t) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
 
-/* Distances: 0.387 AU → 11.9 units … 67 AU → 87 units. */
+/**
+ * Distance layout, in scene units.
+ *
+ *  · compressed — a power law (au^0.55) so Mercury and Neptune share a frame.
+ *  · true       — linear in AU, so the *ratios* between orbits are exact.
+ *                 One AU is 46 units, which puts Mercury's perihelion (0.31 AU)
+ *                 outside the Sun's drawn radius and keeps Pluto inside the
+ *                 camera's far plane.
+ *
+ * In both modes planetary radii are square-root compressed (see visualRadius),
+ * because a true-radius Earth would be a sub-pixel dot at Neptune's orbit.
+ * The UI says so; "true" refers to distance alone.
+ */
+export const AU_UNITS = 46;
+
 export function orbitRadius(au, compressed = true) {
   if (au === 0) return 0;
-  return compressed ? 6 + Math.pow(au, 0.55) * 10 : 6 + au * 1.6;
+  return compressed ? 6 + Math.pow(au, 0.55) * 10 : AU_UNITS * au;
 }
 
 /* Radii: square-root compression, so the Sun stays dominant but the Moon is visible. */
@@ -153,7 +167,7 @@ export class Flight {
     canvas.addEventListener('wheel', (e) => {
       e.preventDefault();
       const factor = Math.exp(e.deltaY * 0.0011);
-      this.rig.goalDistance = Math.max(1.4, Math.min(620, this.rig.goalDistance * factor));
+      this.rig.goalDistance = Math.max(1.4, Math.min(4000, this.rig.goalDistance * factor));
     }, { passive: false });
     canvas.addEventListener('pointerleave', () => {
       this.pointerNdc.set(2, 2);
@@ -282,7 +296,8 @@ export class Flight {
     this.compressed = value;
     this.buildOrbits();
     this.layout();
-    if (this.focusId === 'system') this.rig.goalDistance = value ? 62 : 96;
+    // True scale puts Pluto near 70 AU; pull back enough to see the system.
+    if (this.focusId === 'system') this.rig.goalDistance = value ? 62 : 300;
   }
 
   /* ── focus ─────────────────────────────────────────────────────────────── */
@@ -292,7 +307,7 @@ export class Flight {
     this.autoRotate = false;
     if (id === 'system') {
       this.rig.goalTarget.set(0, 0, 0);
-      this.rig.goalDistance = this.compressed ? 66 : 110;
+      this.rig.goalDistance = this.compressed ? 66 : 320;
       this.rig.pitch = 0.62;
     } else {
       const entry = this.entries.get(id);
